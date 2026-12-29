@@ -1,0 +1,433 @@
+local root = vim.fn.tempname()
+vim.fn.mkdir(root .. "/src", "p")
+root = assert(vim.uv.fs_realpath(root))
+local function write(path, content)
+    assert(vim.fn.writefile({ content }, root .. "/" .. path) == 0)
+end
+
+local special = "src/café #100% | quit.txt"
+write(special, "special")
+write("src/alpha.lua", "alpha")
+write("src/alphabet.lua", "alphabet")
+write("pick", "first")
+write("picks", "second")
+write("pick #100% | quit", "third")
+write(".gitignore", "excluded.lua")
+write("excluded.lua", "ignored")
+for i = 1, 150 do write("many" .. i .. ("x"):rep(100), "") end
+
+local editor = vim.fn.jobstart({ vim.v.progpath, "--headless", "--embed", "-u", "NONE", "-i", "NONE", "-n" }, {
+    rpc = true,
+})
+assert(editor > 0)
+
+local function run(code, ...)
+    return vim.rpcrequest(editor, "nvim_exec_lua", code, { ... })
+end
+
+local function input(keys)
+    vim.rpcrequest(editor, "nvim_input", keys)
+end
+
+local function expect(condition)
+    local ok = vim.wait(3000, function() return run("return " .. condition) end, 5)
+    assert(ok, condition .. "\n" .. run([[return vim.fn.execute("messages")]]))
+end
+
+local function test()
+    run([[
+        local plugin, root = ...
+        vim.opt.runtimepath:prepend(plugin)
+        vim.cmd.vsplit()
+        vim.cmd.lcd(vim.fn.fnameescape(root))
+        origin = vim.api.nvim_get_current_win()
+        vim.g.mapleader = " "
+        vim.keymap.set("n", "<leader>ff", function() require("hay").find_files() end)
+        vim.keymap.set("n", "<leader>fg", function() require("hay").grep() end)
+        vim.keymap.set("n", "<leader>fw", function()
+            require("hay").grep({ query = vim.fn.expand("<cword>") })
+        end)
+        vim.keymap.set("n", "<leader>fW", function()
+            require("hay").grep({ query = vim.fn.expand("<cWORD>") })
+        end)
+
+        function hay_jobs()
+            local jobs = {}
+            for _, channel in ipairs(vim.api.nvim_list_chans()) do
+                if channel.stream == "job" then jobs[#jobs + 1] = channel.id end
+            end
+            table.sort(jobs)
+            return jobs
+        end
+
+        function hay_job()
+            return hay_jobs()[1]
+        end
+
+        function results()
+            for _, win in ipairs(vim.api.nvim_list_wins()) do
+                if not vim.api.nvim_win_get_config(win).focusable then
+                    local buf = vim.api.nvim_win_get_buf(win)
+                    result_buf = buf
+                    return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+                end
+            end
+            return {}
+        end
+
+        function closed()
+            return vim.fn.mode() == "n" and vim.api.nvim_get_current_win() == origin
+                and #vim.api.nvim_list_wins() == 2
+        end
+
+        function listed(name)
+            for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+                if vim.bo[buf].buflisted and vim.api.nvim_buf_get_name(buf) == root .. "/" .. name then
+                    return true
+                end
+            end
+            return false
+        end
+    ]], vim.fn.getcwd(), root)
+
+    input(" ff")
+    expect('vim.fn.mode() == "i" and #results() == 128')
+    local files = assert(run("return hay_job()"))
+    local prompt, list = unpack(run("return { vim.api.nvim_get_current_buf(), result_buf }"))
+    input("alpha")
+    expect('#results() == 2 and results()[1]:find("alpha.lua", 1, true) ~= nil')
+    input("<Down><C-p><C-n><Up><C-n><CR>")
+    expect('closed() and vim.api.nvim_get_current_line() == "alphabet"')
+
+    assert(run("return hay_job()") == files)
+    assert(run('require("hay").find_files() return #results()') == 128)
+    assert(run("return vim.api.nvim_get_current_buf()") == prompt)
+    assert(run("return result_buf") == list)
+    assert(run('return vim.api.nvim_get_current_line() == ""'))
+    input("alpha")
+    expect("#results() == 2")
+    input("<C-u>café<CR>")
+    expect('closed() and vim.api.nvim_get_current_line() == "special"')
+    assert(run("return vim.api.nvim_buf_get_name(0)") == root .. "/" .. special)
+
+    input(" ffalpha<Down><CR>")
+    expect('closed() and vim.api.nvim_get_current_line() == "alphabet"')
+
+    input(" ffexcluded<CR>")
+    expect('vim.trim(results()[1] or "") == "No matches"')
+    input("<C-u>alpha<CR>")
+    expect('closed() and vim.api.nvim_get_current_line() == "alpha"')
+
+    for _, key in ipairs({ "<Esc>", "<C-c>" }) do
+        input(" ffmany")
+        expect('#results() == 128 and results()[128]:match("many%d+x+$") ~= nil')
+        input(key)
+        expect('closed() and vim.api.nvim_get_current_line() == "alpha"')
+    end
+
+    input(" ff")
+    expect("#results() == 128")
+    run("vim.api.nvim_set_current_win(origin)")
+    expect("closed()")
+
+    input(" ffpick<Tab><Tab>")
+    expect('results()[1] == "+ pick" and results()[2] == "+ picks"')
+    input("<Up><S-Tab>")
+    expect('results()[1] == "+ pick" and results()[2] == "  picks"')
+    input("<C-u>excluded")
+    expect('vim.trim(results()[1] or "") == "No matches"')
+    input("<C-u>pick")
+    expect('results()[1] == "+ pick"')
+    input("<Esc>")
+    expect('closed() and not listed("pick") and not listed("picks")')
+
+    input(" ffpicks<Tab><C-u>pick #<Tab><C-u>excluded<CR>")
+    expect('closed() and vim.api.nvim_get_current_line() == "second"')
+    assert(run([[return listed("pick #100% | quit") and not listed("pick")]]))
+
+    input(" ffpick<Tab><Up><S-Tab><Down><CR>")
+    expect('closed() and vim.api.nvim_get_current_line() == "second"')
+    assert(not run([[return listed("pick")]]))
+
+    input(" ffpick #<Tab><C-u>alpha<Tab><C-u>excluded<C-q>")
+    expect('vim.fn.mode() == "n" and vim.bo.buftype == "quickfix"')
+    assert(run([[
+        local dir = ...
+        local list = vim.fn.getqflist()
+        return #list == 2 and vim.api.nvim_buf_get_name(list[1].bufnr) == dir .. "/pick #100% | quit"
+            and vim.api.nvim_buf_get_name(list[2].bufnr) == dir .. "/src/alpha.lua"
+    ]], root))
+    run("vim.cmd.cclose()")
+    expect('closed() and vim.api.nvim_get_current_line() == "second"')
+    input(" ffexcluded<C-q>")
+    expect('vim.trim(results()[1] or "") == "No matches" and #vim.fn.getqflist() == 2')
+    input("<C-u>alpha<Down><C-q>")
+    expect('vim.bo.buftype == "quickfix" and #vim.fn.getqflist() == 1')
+    assert(run("return vim.api.nvim_buf_get_name(vim.fn.getqflist()[1].bufnr)") == root .. "/src/alphabet.lua")
+    run("vim.cmd.cclose()")
+    expect("closed()")
+
+    write("new-file", "new")
+    input(" ffnewfile<CR>")
+    expect('closed() and vim.api.nvim_get_current_line() == "new"')
+    assert(run("return hay_job()") == files)
+    assert(vim.fn.rename(root .. "/new-file", root .. "/renamed-path") == 0)
+    input(" ffnewfile<CR>")
+    expect('vim.trim(results()[1] or "") == "No matches"')
+    input("<C-u>renamedpath")
+    expect('vim.trim(results()[1] or "") == "renamed-path"')
+    input("<Esc>")
+    expect("closed()")
+    assert(vim.fn.delete(root .. "/renamed-path") == 0)
+    input(" ffrenamedpath")
+    expect('vim.trim(results()[1] or "") == "No matches"')
+    assert(run("return hay_job()") == files)
+    run("vim.fn.jobstop(hay_job())")
+    expect("hay_job() and hay_job() ~= " .. files)
+    input("<C-u>alpha")
+    expect("#results() == 2")
+    input("<Esc>")
+    expect("closed()")
+    local recovered = assert(run("return hay_job()"))
+    run('require("hay").find_files({ cwd = ..., query = "alpha" })', root .. "/src")
+    expect('#results() == 2 and vim.trim(results()[1]) == "alpha.lua"')
+    assert(run("return hay_job()") ~= recovered)
+    assert(run("return not vim.api.nvim_buf_is_valid(" .. prompt .. ") and not vim.api.nvim_buf_is_valid(" .. list .. ")"))
+    input("<Esc>")
+    expect("closed()")
+    vim.fn.mkdir(root .. "/refresh")
+    write("refresh/one", "one")
+    write("refresh/two", "two")
+    run('require("hay").find_files({ cwd = ... })', root .. "/refresh")
+    expect("#results() == 2")
+    local first = run("return vim.trim(results()[1])")
+    local second = run("return vim.trim(results()[2])")
+    input("<Esc>")
+    expect("closed()")
+    assert(vim.fn.delete(root .. "/refresh/" .. first) == 0)
+    assert(run([[
+        require("hay").find_files({ cwd = ... })
+        local cached = vim.trim(results()[1])
+        vim.fn.maparg("<CR>", "i", false, true).callback()
+        return cached
+    ]], root .. "/refresh") == first)
+    expect('vim.fn.mode() == "i" and #results() == 1 and vim.trim(results()[1]) == "' .. second .. '"')
+    input("<Esc>")
+    expect("closed()")
+    local idle = assert(run("return hay_job()"))
+    run("vim.fn.jobstop(hay_job())")
+    expect("not hay_job()")
+    run('require("hay").find_files({ no_ignore = true, query = "excluded" })')
+    expect('vim.trim(results()[1] or "") == "excluded.lua"')
+    assert(run("return hay_job()") ~= idle)
+    input("<Esc>")
+    expect("closed()")
+    local unfiltered = assert(run("return hay_job()"))
+    run('require("hay").find_files({ hidden = true, query = "gitignore" })')
+    expect('vim.trim(results()[1] or "") == ".gitignore"')
+    local hidden = assert(run("return hay_job()"))
+    assert(hidden ~= unfiltered)
+    run('require("hay").grep()')
+    input("special")
+    expect('results()[1] and results()[1]:find(":1:1  special", 1, true)')
+    run('require("hay").find_files({ hidden = true, no_ignore = false, query = "alpha" })')
+    expect('#results() == 2 and vim.trim(results()[1]) == "src/alpha.lua"')
+    run('require("hay").stop_grep()')
+    expect('hay_job() == ' .. hidden .. ' and #results() == 2')
+    run('vim.api.nvim_exec_autocmds("VimResized", {})')
+    input("<Esc>")
+    expect("closed()")
+    run("vim.api.nvim_buf_delete(result_buf, { force = true })")
+    run('require("hay").find_files({ hidden = true, query = "gitignore" })')
+    expect('vim.trim(results()[1] or "") == ".gitignore"')
+    assert(run("return hay_job()") == hidden)
+    run('require("hay").stop_files()')
+    expect("closed() and not hay_job()")
+    assert(vim.fn.writefile({ "header", "  readConfig(value)" }, root .. "/src/target.lua") == 0)
+    input(" fgrdcfg<CR>")
+    expect('vim.fn.mode() == "n" and vim.api.nvim_get_current_line() == "  readConfig(value)"')
+    assert(run("return vim.deep_equal(vim.api.nvim_win_get_cursor(0), { 2, 2 })"))
+    local job = assert(run("return hay_job()"))
+    input(" fgrdcfg<C-q>")
+    expect('vim.bo.buftype == "quickfix" and #vim.fn.getqflist() == 1')
+    assert(run([[
+        local hit = vim.fn.getqflist()[1]
+        return hit.lnum == 2 and hit.col == 3 and hit.text == "  readConfig(value)"
+    ]]))
+    run("vim.cmd.cclose()")
+    expect("closed()")
+    input(" fw")
+    expect('vim.api.nvim_get_current_line() == "readConfig" and (results()[1] or ""):find("target.lua:2:3", 1, true)')
+    input("(value)")
+    expect('vim.api.nvim_get_current_line() == "readConfig(value)"')
+    input("<Esc>")
+    expect("closed()")
+    input(" fW")
+    expect('vim.api.nvim_get_current_line() == "readConfig(value)" and (results()[1] or ""):find("target.lua:2:3", 1, true)')
+    assert(run("return hay_job()") == job)
+    input("<CR>")
+    expect('closed() and vim.deep_equal(vim.api.nvim_win_get_cursor(0), { 2, 2 })')
+    run('vim.api.nvim_set_current_line("renamedSymbol()") vim.cmd.write()')
+    input(" fgrdcfg")
+    expect('vim.trim(results()[1] or "") == "No matches"')
+    assert(run("return hay_job()") == job)
+    input("<C-u>rnmsym")
+    expect('#results() == 1 and results()[1]:find(":2:1  renamedSymbol()", 1, true) ~= nil')
+    assert(run([[
+        local marks = vim.api.nvim_buf_get_extmarks(result_buf, vim.api.nvim_get_namespaces().hay, 0, -1, { details = true })
+        for _, mark in ipairs(marks) do
+            if mark[4].hl_group == "Search" then return true end
+        end
+    ]]))
+    input("<Esc>")
+    expect('vim.fn.mode() == "n" and #vim.api.nvim_list_wins() == 2')
+    write("new-target", "extraSymbol()")
+    input(" fgexsym<Tab><C-u>rnmsym<Tab><C-q>")
+    expect('vim.bo.buftype == "quickfix" and #vim.fn.getqflist() == 2')
+    assert(run([[
+        local list = vim.fn.getqflist()
+        return list[1].text == "extraSymbol()" and list[2].lnum == 2 and list[2].text == "renamedSymbol()"
+    ]]))
+    run("vim.cmd.cclose()")
+    expect('closed() and vim.api.nvim_get_current_line() == "renamedSymbol()"')
+    input(" fgrnmsym<Tab><C-u>exsym<Tab><CR>")
+    expect('closed() and #vim.fn.getqflist() == 2 and vim.fn.getqflist()[1].text == "renamedSymbol()"')
+    assert(run([[
+        local list = vim.fn.getqflist()
+        return list[1].lnum == 2 and list[1].col == 1 and list[2].text == "extraSymbol()"
+    ]]))
+    input(" fgignored")
+    expect('vim.trim(results()[1] or "") == "No matches"')
+    run([[
+        vim.api.nvim_set_current_line("sym")
+        vim.fn.maparg("<Down>", "i", false, true).callback()
+        vim.fn.maparg("<Tab>", "i", false, true).callback()
+    ]])
+    expect('#results() == 2 and results()[2]:sub(1, 2) == "+ "')
+    input("<S-Tab>")
+    expect('#results() == 2 and results()[2]:sub(1, 2) == "  "')
+    input("<C-u>exsym")
+    expect('results()[1]:find("extraSymbol()", 1, true) ~= nil')
+    input("<C-u>rnmsym")
+    expect('results()[1]:find("renamedSymbol()", 1, true) ~= nil')
+    input("<C-u>exsym")
+    expect('results()[1]:find("extraSymbol()", 1, true) ~= nil')
+    write("new-target", "updated")
+    run('vim.api.nvim_exec_autocmds("BufWritePost", { buffer = 0 })')
+    expect('vim.trim(results()[1] or "") == "No matches"')
+    input("<C-u>special<CR>")
+    expect('vim.fn.mode() == "n" and vim.api.nvim_get_current_line() == "special"')
+    write("src/long", ("猫"):rep(2500) .. "needle" .. ("é"):rep(2500))
+    run('require("hay").grep({ cwd = ..., memory = 0, limit = 1 })', root .. "/src")
+    input("needle")
+    expect('#results() == 1 and results()[1]:find("long:1:7501", 1, true) ~= nil')
+    assert(run("return hay_job()") ~= job)
+    input("<CR>")
+    expect('vim.fn.mode() == "n" and vim.api.nvim_win_get_cursor(0)[2] == 7500')
+    run('require("hay").stop_grep()')
+    expect("closed() and not hay_job()")
+    write("src/a-b-c.txt", "abc")
+    write("src/ABC.txt", "ABC")
+    run('require("hay").find_files({ path = "src", literal = true, query = "abc" })')
+    expect('vim.trim(results()[1] or "") == "No matches"')
+    local exact = assert(run("return hay_job()"))
+    input("<Esc>")
+    expect("closed()")
+    run('require("hay").find_files({ path = "src", literal = true, ignore_case = true, query = "abc" })')
+    expect('#results() == 1 and vim.trim(results()[1]) == "ABC.txt"')
+    assert(run("return hay_job()") ~= exact)
+    input("<CR>")
+    expect('closed() and vim.api.nvim_get_current_line() == "ABC"')
+    run('require("hay").find_files({ path = "src", ignore_case = true, query = "ABC" })')
+    expect('#results() == 2 and vim.trim(results()[2]) == "a-b-c.txt"')
+    run('require("hay").stop_files()')
+    expect("closed() and not hay_job()")
+
+    local name = "src/-my #100% | quit.lua"
+    local path = root .. "/" .. name
+    assert(vim.fn.writefile({ "header", "é Needle value", "Needle  value", "needle value" }, path) == 0)
+    write("src/sibling.lua", "Needle value")
+    write("outside.lua", "Needle value")
+    run('require("hay").grep({ path = "src", literal = true, query = "Needle value" })')
+    expect('#results() == 2 and results()[1]:find("Needle value", 1, true) ~= nil')
+    local project = assert(run("return hay_job()"))
+    input("<Esc>")
+    expect("closed()")
+    run('require("hay").grep({ path = ..., literal = true, query = "Needle value" })', name)
+    expect('#results() == 1 and results()[1]:find(":2:4  é Needle value", 1, true) ~= nil')
+    expect("#hay_jobs() == 2")
+    local jobs = run("return hay_jobs()")
+    assert(jobs[1] == project)
+    input("<CR>")
+    expect("closed() and vim.deep_equal(vim.api.nvim_win_get_cursor(0), { 2, 3 })")
+    assert(run("return vim.api.nvim_buf_get_name(0)") == path)
+    run('require("hay").grep({ path = vim.api.nvim_buf_get_name(0), literal = true, query = "Needle value" })')
+    expect('#results() == 1 and results()[1]:find(":2:4  é Needle value", 1, true) ~= nil')
+    assert(vim.deep_equal(jobs, run("return hay_jobs()")))
+    input("<Esc>")
+    expect("closed()")
+    run('require("hay").grep({ path = ..., literal = true, ignore_case = true, query = "NEEDLE VALUE" })', path)
+    expect('#results() == 2 and results()[1]:find(":2:4", 1, true) and results()[2]:find(":4:1", 1, true)')
+    expect("#hay_jobs() == 2 and hay_jobs()[2] ~= " .. jobs[2])
+    input("<Tab><Tab><C-q>")
+    expect('vim.bo.buftype == "quickfix" and #vim.fn.getqflist() == 2')
+    assert(run([[
+        local hits = vim.fn.getqflist()
+        return hits[1].lnum == 2 and hits[1].col == 4 and hits[2].lnum == 4 and hits[2].col == 1
+            and hits[1].bufnr == hits[2].bufnr and vim.api.nvim_buf_get_name(hits[1].bufnr) == ...
+    ]], path))
+    run("vim.cmd.cclose()")
+    expect("closed()")
+    local folded = run("return hay_jobs()")
+    run('require("hay").grep({ path = ..., literal = true, ignore_case = true, query = "Needle", limit = 1 })', path)
+    expect('#results() == 1 and results()[1]:find(":2:4", 1, true) ~= nil')
+    assert(vim.deep_equal(folded, run("return hay_jobs()")))
+    input("<Esc>")
+    expect("closed()")
+    run('require("hay").grep({ path = "src", literal = true, query = "Needle value" })')
+    expect('#results() == 2 and hay_jobs()[1] == ' .. project)
+    input("<Esc>")
+    expect("closed()")
+    run('require("hay").grep({ cwd = ..., path = "sibling.lua", query = "NDLV", ignore_case = true })', root .. "/src")
+    expect('#results() == 1 and results()[1]:find("sibling.lua:1:1", 1, true) ~= nil')
+    local stopped = run("local job = hay_jobs()[2] vim.fn.jobstop(job) return job")
+    expect("#hay_jobs() == 2 and hay_jobs()[2] ~= " .. stopped)
+    input("<C-u>VALUE")
+    expect('#results() == 1 and results()[1]:find("sibling.lua:1:8", 1, true) ~= nil')
+    write("src/sibling.lua", "new content")
+    run('vim.api.nvim_exec_autocmds("BufWritePost", { buffer = 0 })')
+    expect('vim.trim(results()[1] or "") == "No matches"')
+    input("<C-u>nwcnt")
+    expect('#results() == 1 and results()[1]:find("new content", 1, true) ~= nil')
+    run('require("hay").stop_grep()')
+    expect("closed() and not hay_job()")
+    run([[
+        local notify = vim.notify
+        vim.notify = function(msg) failure = msg end
+        require("hay").grep({ path = "" })
+        assert(failure:find("file or directory", 1, true))
+        require("hay").grep({ path = "not-a-path" })
+        assert(failure:find("not-a-path", 1, true))
+        require("hay").find_files({ path = "src/sibling.lua" })
+        assert(failure:find("directory", 1, true))
+        vim.notify = notify
+        failure = nil
+    ]])
+    expect("closed() and not hay_job()")
+    run([[
+        vim.env.PATH = "/nonexistent"
+        vim.notify = function(msg) failure = msg end
+    ]])
+    input(" ff")
+    expect('closed() and failure and failure:find("hay", 1, true) ~= nil')
+    run("failure = nil")
+    input(" fg")
+    expect('closed() and failure and failure:find("grep", 1, true) ~= nil')
+    assert(run("return vim.v.errmsg") == "")
+end
+
+local ok, err = xpcall(test, debug.traceback)
+vim.fn.jobstop(editor)
+vim.fn.delete(root, "rf")
+assert(ok, err)
+print("hay.nvim tests passed")
