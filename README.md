@@ -4,7 +4,7 @@ Find files and search their contents in Neovim with [Hay](https://github.com/ano
 
 ## Setup
 
-Install [Hay 0.6.0](https://github.com/anoopkcn/hay/releases/tag/v0.6.0) or later. Run `hay --version` to check which version is on your `PATH`.
+Install [Hay 0.6.0](https://github.com/anoopkcn/hay/releases/tag/v0.6.0) or later. Some [regular expression features](https://github.com/anoopkcn/hay#regular-expressions), including counted repetitions like `a{2}` and scoped flags like `(?i:word)`, require Hay 0.7.0 or later. Run `hay --version` to check which version is on your `PATH`.
 
 To build Hay from source, run `zig build --release` in the Hay checkout and add its `zig-out/bin` directory to your `PATH`.
 

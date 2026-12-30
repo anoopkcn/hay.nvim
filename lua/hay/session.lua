@@ -1,6 +1,7 @@
 local api = vim.api
 local M = {}
 local worker
+local legacy_exe
 
 function M.stop()
     local w = worker
@@ -63,10 +64,16 @@ local function launch(w)
             if worker ~= w or id ~= w.job then return end
             w.job = nil
             if not w.client then return M.stop() end
-            if w.retried or code == 2 then
+            local unsupported = "unknown option '" .. w.command[2] .. "'"
+            if code == 2 and w.exe ~= legacy_exe and diagnostic:find(unsupported, 1, true) then
+                legacy_exe = w.exe
+                table.remove(w.command, 2)
+            elseif w.retried or code == 2 then
                 return fail(w, diagnostic ~= "" and vim.trim(diagnostic) or ("Hay exited with status " .. code))
+            else
+                w.retried = true
             end
-            w.retried, w.first = true, nil
+            w.first = nil
             local err = launch(w)
             if err then return fail(w, err) end
             w.client.restart()
@@ -102,7 +109,9 @@ function M.start(kind, options, client)
     if options.literal and options.regex then return nil, "Choose either literal or regex matching." end
     local cwd, path = target(kind, options)
     if not cwd then return nil, path end
+    local exe = vim.fn.exepath("hay")
     local command = { "hay", path, "--session", "--json" }
+    if exe ~= legacy_exe then table.insert(command, 2, path == "." and "--dir" or "--file") end
     if options.hidden then table.insert(command, "--hidden") end
     if options.no_ignore then table.insert(command, "--no-ignore") end
 
@@ -116,7 +125,6 @@ function M.start(kind, options, client)
         request.max_file_size = options.max_file_size
     end
 
-    local exe = vim.fn.exepath("hay")
     local w = worker
     local refresh = w and w.cwd == cwd and w.exe == exe and vim.deep_equal(w.command, command)
     if refresh then

@@ -35,6 +35,16 @@ local function expect(condition)
 end
 
 local function test()
+    local legacy = vim.trim(vim.fn.system({ "hay", "--version" })) == "hay 0.6.0"
+    local function check_target(flag, path)
+        local args = run("return vim.api.nvim_get_chan_info(hay_job()).argv")
+        if legacy then
+            assert(args[2] == path)
+        else
+            assert(args[2] == flag and args[3] == path)
+        end
+    end
+
     run([[
         local plugin, root = ...
         vim.opt.runtimepath:prepend(plugin)
@@ -97,6 +107,7 @@ local function test()
     input(" ff")
     expect('vim.fn.mode() == "i" and prompt_status() == "[fuzzy]" and #results() == 128')
     local files = assert(run("return hay_job()"))
+    check_target("--dir", ".")
     local prompt, list = unpack(run("return { vim.api.nvim_get_current_buf(), result_buf }"))
     run('require("hay").grep({ query = "alpha", literal = true, memory = 0 })')
     expect('#results() == 2 and results()[1]:find(":1:1  alpha", 1, true) ~= nil')
@@ -408,6 +419,7 @@ local function test()
     expect("#hay_jobs() == 1")
     local jobs = run("return hay_jobs()")
     assert(jobs[1] ~= project)
+    check_target("--file", "./" .. vim.fs.basename(name))
     input("<M-Tab><C-u>Needle.value")
     expect('prompt_status() == "[regex]" and #results() == 1 and results()[1]:find(":2:4", 1, true)')
     input("<M-Tab>")
@@ -416,6 +428,10 @@ local function test()
     expect('prompt_status() == "[regex]" and results()[1]:find(":2:4", 1, true)')
     input("<C-u>[")
     expect('results()[1]:find("unclosed regex", 1, true) ~= nil')
+    if not legacy then
+        input("<C-u>(?i:needle) {2}value")
+        expect('#results() == 1 and results()[1]:find(":3:1  Needle  value", 1, true)')
+    end
     input("<C-u>Needle +value")
     expect('#results() == 2 and results()[2]:find(":3:1", 1, true)')
     input("<Down><Tab><M-Tab>")
