@@ -26,11 +26,11 @@ function M.open(options)
     local marks, marked = {}, {}
     local queue, recent = {}, {}
 
-    local function close()
+    local function close(keep_insert)
         if not picker then return end
         refresh_active = nil
         session.detach()
-        picker.close()
+        picker.close(keep_insert)
         picker, session = nil, nil
     end
 

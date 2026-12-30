@@ -1,9 +1,15 @@
 local M = {}
 local cancel
 
+local function open(start, options)
+    local replacing = cancel ~= nil
+    if replacing then cancel(true) end
+    cancel = start(options or {})
+    if replacing and not cancel then vim.cmd.stopinsert() end
+end
+
 function M.grep(options)
-    if cancel then cancel() end
-    cancel = require("hay.grep").open(options or {})
+    open(require("hay.grep").open, options)
 end
 
 function M.stop_grep()
@@ -14,16 +20,14 @@ function M.stop_files()
     require("hay.session").stop("files")
 end
 
-function M.find_files(options)
-    if cancel then cancel() end
-    options = options or {}
+local function files(options)
     local picker, session, current
     local pending = {}
     local marks, marked = {}, {}
 
-    local function close()
+    local function close(keep_insert)
         if not picker then return end
-        picker.close()
+        picker.close(keep_insert)
         session.detach()
         picker, cancel = nil, nil
     end
@@ -165,8 +169,12 @@ function M.find_files(options)
             if current.done then open_selected(action) else current.action = action end
         end,
     }, options.query, session.buffers)
-    cancel = close
     change()
+    return close
+end
+
+function M.find_files(options)
+    open(files, options)
 end
 
 return M

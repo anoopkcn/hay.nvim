@@ -170,10 +170,10 @@ function M.open(actions, query, buffers)
         select = function(row)
             api.nvim_win_set_cursor(results, { row, 0 })
         end,
-        close = function()
+        close = function(keep_insert)
             if not buffers then api.nvim_del_augroup_by_id(state.group) end
             state.actions = nil
-            if api.nvim_get_current_win() == prompt then vim.cmd.stopinsert() end
+            if not keep_insert and api.nvim_get_current_win() == prompt then vim.cmd.stopinsert() end
             if api.nvim_win_is_valid(results) then api.nvim_win_close(results, true) end
             if api.nvim_win_is_valid(prompt) then api.nvim_win_close(prompt, true) end
             if buffers then
