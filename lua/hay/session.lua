@@ -1,7 +1,6 @@
 local api = vim.api
 local M = {}
 local worker
-local legacy_exe
 
 function M.stop()
     local w = worker
@@ -64,15 +63,13 @@ local function launch(w)
             if worker ~= w or id ~= w.job then return end
             w.job = nil
             if not w.client then return M.stop() end
-            local unsupported = "unknown option '" .. w.command[2] .. "'"
-            if code == 2 and w.exe ~= legacy_exe and diagnostic:find(unsupported, 1, true) then
-                legacy_exe = w.exe
-                table.remove(w.command, 2)
-            elseif w.retried or code == 2 then
-                return fail(w, diagnostic ~= "" and vim.trim(diagnostic) or ("Hay exited with status " .. code))
-            else
-                w.retried = true
+            if diagnostic:find("unknown option '--in'", 1, true) then
+                return fail(w, "Update Hay to 0.10.0 or later. " .. w.exe .. " does not support --in.")
             end
+            if w.retried or code == 2 then
+                return fail(w, diagnostic ~= "" and vim.trim(diagnostic) or ("Hay exited with status " .. code))
+            end
+            w.retried = true
             w.first = nil
             local err = launch(w)
             if err then return fail(w, err) end
@@ -112,8 +109,7 @@ function M.start(kind, options, client)
     local cwd, path = target(kind, options)
     if not cwd then return nil, path end
     local exe = vim.fn.exepath("hay")
-    local command = { "hay", path, "--session", "--json" }
-    if exe ~= legacy_exe then table.insert(command, 2, path == "." and "--dir" or "--file") end
+    local command = { "hay", "--in", path, "--session", "--json" }
     if options.hidden then table.insert(command, "--hidden") end
     if options.no_ignore then table.insert(command, "--no-ignore") end
 
