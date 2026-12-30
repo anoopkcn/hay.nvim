@@ -54,11 +54,11 @@ function M.open(options)
 
     local function change(refresh)
         if not picker then return end
-        local text = picker.query()
-        if page and text == page.text then return end
+        local text, mode = picker.query()
+        if page and text == page.text and mode == page.mode then return end
         if #queue == 0 and not refresh then
             for _, cached in ipairs(recent) do
-                if cached.text == text then
+                if cached.text == text and cached.mode == mode then
                     page = cached
                     page.row = 1
                     render()
@@ -67,9 +67,9 @@ function M.open(options)
             end
         end
         if page and queue[#queue] == page and not page.keep then table.remove(queue) end
-        page = { text = text, row = 1, moves = {} }
+        page = { text = text, mode = mode, row = 1, moves = {} }
         queue[#queue + 1] = page
-        if #queue == 1 then session.search(text, refresh) end
+        if #queue == 1 then session.search(page, refresh) end
         if text == "" then render() end
     end
 
@@ -133,7 +133,7 @@ function M.open(options)
     local function refresh()
         recent = {}
         if queue[1] then
-            session.search(queue[1].text, true)
+            session.search(queue[1], true)
         else
             page = nil
             change(true)
@@ -158,7 +158,7 @@ function M.open(options)
         end
         for _, action in ipairs(target.moves) do move(target, action.delta, action.mark) end
         if queue[1] then
-            session.search(queue[1].text)
+            session.search(queue[1])
             return
         end
         render()
@@ -199,7 +199,7 @@ function M.open(options)
             change()
             if page.done then accept(action) else page.action = action end
         end,
-    }, options.query)
+    }, "grep", options)
     change()
     return close
 end

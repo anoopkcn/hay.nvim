@@ -41,13 +41,13 @@ local function files(options)
     end
 
     local function change()
-        local text = picker.query()
-        if current and text == current.text then return end
+        local text, mode = picker.query()
+        if current and text == current.text and mode == current.mode then return end
         if current and pending[#pending] == current and not current.has_toggle then table.remove(pending) end
-        current = { text = text, row = 1, moves = {} }
+        current = { text = text, mode = mode, row = 1, moves = {} }
         pending[#pending + 1] = current
         if #pending == 1 then
-            local cached = session.search(text)
+            local cached = session.search(current)
             if cached then preview(current, cached) end
         end
     end
@@ -119,7 +119,7 @@ local function files(options)
         page.paths, page.done = paths, true
         for _, key in ipairs(page.moves) do move(page, key.delta, key.mark) end
         if pending[1] then
-            session.search(pending[1].text)
+            session.search(pending[1])
             return
         end
         picker.render(paths, marked, nil, message)
@@ -134,7 +134,7 @@ local function files(options)
         close = close,
         restart = function()
             if pending[1] then
-                session.search(pending[1].text)
+                session.search(pending[1])
             else
                 current = nil
                 change()
@@ -164,7 +164,7 @@ local function files(options)
             change()
             if current.done then open_selected(action) else current.action = action end
         end,
-    }, options.query, session.buffers)
+    }, "files", options, session.buffers)
     change()
     return close
 end

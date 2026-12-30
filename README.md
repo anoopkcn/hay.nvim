@@ -19,7 +19,7 @@ end, { desc = "Find files" })
 
 vim.keymap.set("n", "<leader>fg", function()
     require("hay").grep()
-end, { desc = "Fuzzy grep" })
+end, { desc = "Search file contents" })
 
 vim.keymap.set("n", "<leader>fw", function()
     require("hay").grep({ query = vim.fn.expand("<cword>") })
@@ -48,21 +48,33 @@ Each call opens a picker. To search the current file, pass its name before the p
 require("hay").grep({ path = vim.api.nvim_buf_get_name(0) })
 ```
 
-Hay uses fuzzy matching by default. Set `literal = true` to match a substring, including spaces and punctuation, in input order. Literal matches are case-sensitive. Set `ignore_case = true` to ignore ASCII case with either matching mode.
+## Switch matching modes
+
+Press `Alt-Tab` in either picker to cycle from fuzzy to literal to regex and back to fuzzy. The upper right corner of the prompt shows the active mode and the number of marked results. Switching modes keeps your query and marks.
+
+Each picker remembers the last mode you chose with `Alt-Tab` until you exit Neovim. For example, you can keep file search fuzzy and use regex for grep. Both pickers start fresh in fuzzy mode when you restart Neovim.
+
+To override the remembered mode for one call, set `literal = true` for an exact substring or `regex = true` for a [regular expression](https://github.com/anoopkcn/hay#regular-expressions). Set both to `false` for fuzzy matching. Setting both to `true` shows an error instead of opening the picker. Only `Alt-Tab` changes the remembered mode.
+
+Literal and regex searches return matches in input order and respect case. Set `ignore_case = true` to ignore ASCII case in any mode.
 
 ```lua
 require("hay").grep({ path = "src", query = "readConfig(", literal = true, ignore_case = true })
+require("hay").grep({ path = "src", query = "^pub fn ", regex = true })
+require("hay").find_files({ query = [[\.lua$]], regex = true })
 ```
+
+If your desktop intercepts `Alt-Tab`, you can open a picker directly in the mode you want with these options. If a pattern is incomplete, the picker shows the error while you edit it.
 
 ## How the session works
 
-The first picker starts one Hay process. Both pickers reuse it for the same directory. Hay reads file contents only when you first open grep. Switching pickers, changing the query or adjusting `literal`, `ignore_case` or `limit` keeps the same process. Changing `memory` or `max_file_size` rebuilds the grep cache.
+The first picker starts one Hay process. Both pickers reuse it for the same directory. Hay reads file contents only when you first open grep. Switching pickers or matching modes, changing the query or adjusting `ignore_case` or `limit` keeps the same process. Changing `memory` or `max_file_size` rebuilds the grep cache.
 
 Changing directories, targeting a single file or changing `hidden` or `no_ignore` replaces the session. If Hay exits unexpectedly during a search, the plugin retries once. Call `require("hay").stop()` to close the picker and release both caches. Exiting Neovim also stops Hay.
 
 ## Find a file
 
-Press `<leader>ff` and start typing. For example, `hypck` matches `lua/hay/picker.lua`.
+Press `<leader>ff` and start typing. In fuzzy mode, `hypck` matches `lua/hay/picker.lua`.
 
 | Key | Action |
 |---|---|
@@ -70,6 +82,7 @@ Press `<leader>ff` and start typing. For example, `hypck` matches `lua/hay/picke
 | `Ctrl-p` or `Up` | Move up. |
 | `Tab` | Mark or unmark the current file and move down. |
 | `Shift-Tab` | Mark or unmark the current file and move up. |
+| `Alt-Tab` | Cycle through fuzzy, literal and regex matching. |
 | `Enter` | Open the marked files, or the current file if none are marked. |
 | `Ctrl-q` | Open a quickfix list with the marked files, or the current file if none are marked. |
 | `Esc` or `Ctrl-c` | Close the picker and discard the marks. |
@@ -86,7 +99,7 @@ Reopening the picker with an empty prompt shows the cached list immediately whil
 
 ## Search file contents
 
-Press `<leader>fg` and type a few characters from a line. For example, `rdcfg` finds `readConfig(value)`. Add another term after a space to require both terms on the same line. A term with an uppercase letter is case-sensitive.
+Press `<leader>fg` and type a few characters from a line. In fuzzy mode, `rdcfg` finds `readConfig(value)`. Add another term after a space to require both terms on the same line. A term with an uppercase letter is case-sensitive.
 
 With the cursor on `readConfig` in `readConfig(value)`, press `<leader>fw` to search for `readConfig` or `<leader>fW` to include the punctuation and search for `readConfig(value)`. You can edit either query.
 
@@ -105,7 +118,8 @@ require("hay").grep({ cwd = "~/develop", memory = 1024 })
 | `cwd` | Window's working directory | Base directory for relative paths. |
 | `path` | `cwd` | Directory or single file to search. |
 | `query` | `""` | Initial text in the prompt. |
-| `literal` | `false` | Match an exact substring. |
+| `literal` | Remembered mode | Match an exact substring for this call. |
+| `regex` | Remembered mode | Match a regular expression for this call. |
 | `ignore_case` | `false` | Ignore ASCII case even when the query contains uppercase letters. |
 | `memory` | `256` | MiB for text and line indexes. Hay searches files beyond the budget from disk. |
 | `max_file_size` | `1048576` | Maximum file size in bytes. |

@@ -99,6 +99,7 @@ local function target(kind, options)
 end
 
 function M.start(kind, options, client)
+    if options.literal and options.regex then return nil, "Choose either literal or regex matching." end
     local cwd, path = target(kind, options)
     if not cwd then return nil, path end
     local command = { "hay", path, "--session", "--json" }
@@ -107,7 +108,6 @@ function M.start(kind, options, client)
 
     local request = {
         mode = kind,
-        literal = options.literal,
         ignore_case = options.ignore_case,
         limit = client.limit,
     }
@@ -133,9 +133,11 @@ function M.start(kind, options, client)
     return {
         cwd = cwd,
         buffers = w.buffers,
-        search = function(text, rescan)
-            local cached = kind == "files" and refresh and text == "" and w.first or nil
-            send(w, text, refresh or rescan)
+        search = function(page, rescan)
+            local cached = kind == "files" and refresh and page.text == "" and w.first or nil
+            request.literal = page.mode == "literal" or nil
+            request.regex = page.mode == "regex" or nil
+            send(w, page.text, refresh or rescan)
             refresh = false
             return cached
         end,
