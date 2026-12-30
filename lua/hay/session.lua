@@ -106,7 +106,9 @@ local function target(kind, options)
 end
 
 function M.start(kind, options, client)
-    if options.literal and options.regex then return nil, "Choose either literal or regex matching." end
+    if (options.literal and options.regex) or (options.fuzzy and (options.literal or options.regex)) then
+        return nil, "Choose only one matching mode (literal, regex or fuzzy)."
+    end
     local cwd, path = target(kind, options)
     if not cwd then return nil, path end
     local exe = vim.fn.exepath("hay")

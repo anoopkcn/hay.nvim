@@ -50,17 +50,20 @@ require("hay").grep({ path = vim.api.nvim_buf_get_name(0) })
 
 ## Switch matching modes
 
-Press `Alt-Tab` in either picker to cycle from fuzzy to literal to regex and back to fuzzy. The upper right corner of the prompt shows the active mode and the number of marked results. Switching modes keeps your query and marks.
+Grep starts in literal mode, so `readConfig(value)` matches that exact text, including the parentheses. File search starts in fuzzy mode, so `hypck` matches `lua/hay/picker.lua`.
 
-Each picker remembers the last mode you chose with `Alt-Tab` until you exit Neovim. For example, you can keep file search fuzzy and use regex for grep. Both pickers start fresh in fuzzy mode when you restart Neovim.
+Press `Alt-Tab` to cycle from literal to regex to fuzzy and back to literal. The upper right corner of the prompt shows the active mode and the number of marked results. Switching modes keeps your query and marks. Each picker remembers its last `Alt-Tab` selection until you exit Neovim.
 
-To override the remembered mode for one call, set `literal = true` for an exact substring or `regex = true` for a [regular expression](https://github.com/anoopkcn/hay#regular-expressions). Set both to `false` for fuzzy matching. Setting both to `true` shows an error instead of opening the picker. Only `Alt-Tab` changes the remembered mode.
+To override the remembered mode for one call, set `literal`, `regex` or `fuzzy` to `true`. Setting more than one to `true` reports an error and leaves the picker closed. To keep the previous fuzzy grep behavior, use `require("hay").grep({ fuzzy = true })` in your key mapping.
+
+If you pass only `false` values for the mode options, `fuzzy = false` selects literal matching. Passing just `literal = false`, `regex = false` or both still selects fuzzy matching.
 
 Literal and regex searches return matches in input order and respect case. Set `ignore_case = true` to ignore ASCII case in any mode.
 
 ```lua
 require("hay").grep({ path = "src", query = "readConfig(", literal = true, ignore_case = true })
 require("hay").grep({ path = "src", query = "^pub fn ", regex = true })
+require("hay").grep({ path = "src", query = "rdcfg", fuzzy = true })
 require("hay").find_files({ query = [[\.lua$]], regex = true })
 ```
 
@@ -74,7 +77,7 @@ Changing directories, targeting a single file or changing `hidden` or `no_ignore
 
 ## Find a file
 
-Press `<leader>ff` and start typing. In fuzzy mode, `hypck` matches `lua/hay/picker.lua`.
+Press `<leader>ff` and start typing a file name or path.
 
 | Key | Action |
 |---|---|
@@ -99,7 +102,7 @@ Reopening the picker with an empty prompt shows the cached list immediately whil
 
 ## Search file contents
 
-Press `<leader>fg` and type a few characters from a line. In fuzzy mode, `rdcfg` finds `readConfig(value)`. Add another term after a space to require both terms on the same line. A term with an uppercase letter is case-sensitive.
+Press `<leader>fg` and type the text to find. Literal searches respect case and spaces. In fuzzy mode, `rdcfg` finds `readConfig(value)`. A space separates terms that must appear on the same line. A fuzzy term with an uppercase letter is case-sensitive.
 
 With the cursor on `readConfig` in `readConfig(value)`, press `<leader>fw` to search for `readConfig` or `<leader>fW` to include the punctuation and search for `readConfig(value)`. You can edit either query.
 
@@ -120,6 +123,7 @@ require("hay").grep({ cwd = "~/develop", memory = 1024 })
 | `query` | `""` | Initial text in the prompt. |
 | `literal` | Remembered mode | Match an exact substring for this call. |
 | `regex` | Remembered mode | Match a regular expression for this call. |
+| `fuzzy` | Remembered mode | Rank fuzzy matches for this call. |
 | `ignore_case` | `false` | Ignore ASCII case even when the query contains uppercase letters. |
 | `memory` | `256` | MiB for text and line indexes. Hay searches files beyond the budget from disk. |
 | `max_file_size` | `1048576` | Maximum file size in bytes. |

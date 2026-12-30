@@ -2,7 +2,7 @@ local api = vim.api
 local ns = api.nvim_create_namespace("hay")
 local M = {}
 local next_mode = { fuzzy = "literal", literal = "regex", regex = "fuzzy" }
-local last_mode = { files = "fuzzy", grep = "fuzzy" }
+local last_mode = { files = "fuzzy", grep = "literal" }
 
 local function layout()
     local width = math.max(1, math.floor(vim.o.columns / 2))
@@ -90,8 +90,12 @@ end
 function M.open(actions, kind, options, buffers)
     local input_config, list_config = layout()
     local mode = last_mode[kind]
-    if options.regex ~= nil or options.literal ~= nil then
-        mode = options.regex and "regex" or options.literal and "literal" or "fuzzy"
+    if options.regex then
+        mode = "regex"
+    elseif options.literal or options.fuzzy == false then
+        mode = "literal"
+    elseif options.fuzzy or options.literal == false or options.regex == false then
+        mode = "fuzzy"
     end
     local count = 0
     local function title()
