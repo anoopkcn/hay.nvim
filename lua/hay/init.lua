@@ -12,12 +12,8 @@ function M.grep(options)
     open(require("hay.grep").open, options)
 end
 
-function M.stop_grep()
-    require("hay.session").stop("grep")
-end
-
-function M.stop_files()
-    require("hay.session").stop("files")
+function M.stop()
+    require("hay.session").stop()
 end
 
 local function files(options)

@@ -37,7 +37,7 @@ local function measure(query)
     send(prefix)
     local repeated = send(query)
     assert(vim.deep_equal(rows, api.nvim_buf_get_lines(list, 0, -1, false)))
-    hay.stop_grep()
+    hay.stop()
     return last, repeated
 end
 

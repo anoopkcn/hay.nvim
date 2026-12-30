@@ -4,7 +4,7 @@ Find files and search their contents in Neovim with [Hay](https://github.com/ano
 
 ## Setup
 
-Use a build of Hay that accepts a file or directory before the search options and supports `--literal` and `--ignore-case` in JSON sessions. Check that `hay --help` lists `hay [path] --session [options]`. Both pickers require JSON sessions.
+Install [Hay 0.6.0](https://github.com/anoopkcn/hay/releases/tag/v0.6.0) or later. Run `hay --version` to check which version is on your `PATH`.
 
 To build Hay from source, run `zig build --release` in the Hay checkout and add its `zig-out/bin` directory to your `PATH`.
 
@@ -54,6 +54,12 @@ Hay uses fuzzy matching by default. Set `literal = true` to match a substring, i
 require("hay").grep({ path = "src", query = "readConfig(", literal = true, ignore_case = true })
 ```
 
+## How the session works
+
+The first picker starts one Hay process. Both pickers reuse it for the same directory. Hay reads file contents only when you first open grep. Switching pickers, changing the query or adjusting `literal`, `ignore_case` or `limit` keeps the same process. Changing `memory` or `max_file_size` rebuilds the grep cache.
+
+Changing directories, targeting a single file or changing `hidden` or `no_ignore` replaces the session. If Hay exits unexpectedly during a search, the plugin retries once. Call `require("hay").stop()` to close the picker and release both caches. Exiting Neovim also stops Hay.
+
 ## Find a file
 
 Press `<leader>ff` and start typing. For example, `hypck` matches `lua/hay/picker.lua`.
@@ -76,9 +82,7 @@ By default Hay searches the current window's working directory, skips hidden fil
 require("hay").find_files({ cwd = "~/develop", query = "initlua" })
 ```
 
-The first search starts a Hay process. Reopening the picker with an empty prompt shows the cached list immediately while Hay checks for file changes in the background. You can keep typing during the scan. Both `Enter` and `Ctrl-q` wait for the updated results. If the selected file disappears, the picker stays open. Marks clear when you close the picker.
-
-Switching directories or changing the scan or matching options replaces the file search process. If a process exits unexpectedly during a search, the plugin retries once. Exiting Neovim or calling `require("hay").stop_files()` releases the file cache.
+Reopening the picker with an empty prompt shows the cached list immediately while Hay checks for file changes in the background. You can keep typing during the scan. Both `Enter` and `Ctrl-q` wait for the updated results. If the selected file disappears, the picker stays open. Marks clear when you close the picker.
 
 ## Search file contents
 
@@ -110,8 +114,6 @@ require("hay").grep({ cwd = "~/develop", memory = 1024 })
 | `no_ignore` | `false` | Skip Git ignore rules. |
 
 Grep reads saved UTF-8 files. Unsaved buffer edits are excluded. You can name a hidden or ignored file directly. If you pass an empty path or a path that does not exist, the picker reports an error. Results can appear during the initial scan. Enter waits for the current query to finish so it opens the final selection. The picker refreshes on save and checks for external changes when you reopen it.
-
-Hay keeps separate processes for directory grep and single-file grep. Searching the current file leaves the project cache ready for the next search. Each process remembers one target. Changing its target, scan settings or matching options replaces that process. Changing the query or result limit reuses it. Call `require("hay").stop_grep()` to release both caches. Exiting Neovim also stops both processes.
 
 ## Tests
 

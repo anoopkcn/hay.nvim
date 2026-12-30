@@ -42,7 +42,7 @@ local cold, cached, refresh = {}, {}, {}
 for i = 1, 15 do
     cold[i] = measure(false)
     cached[i], refresh[i] = measure(true)
-    hay.stop_files()
+    hay.stop()
 end
 table.sort(cold)
 table.sort(cached)
