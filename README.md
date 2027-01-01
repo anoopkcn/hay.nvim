@@ -6,7 +6,7 @@ The border above the prompt shows the number of matches. A plus sign, as in `32+
 
 ## Setup
 
-Install [Hay 0.16.0](https://github.com/anoopkcn/hay/releases/tag/v0.16.0) or later. The plugin needs its `--glob` option. With an older version, the picker closes and asks you to update. Run `hay --version` to check which version is on your `PATH`.
+We recommend [Hay 0.16.1](https://github.com/anoopkcn/hay/releases/tag/v0.16.1) or later for faster repeated searches in large projects. The minimum version is 0.16.0, which introduced `--glob`. With an older version, the picker closes and asks you to update. Run `hay --version` to check which version is on your `PATH`.
 
 To build Hay from source, run `zig build --release` in the Hay checkout and add its `zig-out/bin` directory to your `PATH`.
 
@@ -73,7 +73,9 @@ If your desktop intercepts `Alt-Tab`, you can open a picker directly in the mode
 
 ## How the session works
 
-The first picker starts one Hay process. Both pickers reuse it for the same directory. Hay reads file contents only when you first open grep. Switching pickers or matching modes, changing the query or adjusting `ignore_case` or `limit` keeps the same process. Changing `memory` or `max_file_size` rebuilds the grep cache.
+The first picker starts one Hay process. Both pickers reuse it for the same directory. Hay starts reading file contents when you first open grep. Switching pickers or matching modes, changing the query or adjusting `ignore_case` or `limit` keeps the same process. Changing `memory` or `max_file_size` rebuilds the grep cache.
+
+If a project exceeds the grep cache budget, Hay 0.16.1 and later can use part of that budget to keep short summaries of uncached files. On later literal and regex searches, Hay skips rereading an unchanged file when its summary rules out a match. Building summaries can slow the first search.
 
 Changing directories, targeting a single file or changing `hidden` or `no_ignore` replaces the session. If Hay exits unexpectedly during a search, the plugin retries once. Call `require("hay").stop()` to close the picker and release both caches. Exiting Neovim also stops Hay.
 
@@ -127,13 +129,15 @@ require("hay").grep({ cwd = "~/develop", memory = 1024 })
 | `regex` | Remembered mode | Match a regular expression for this call. |
 | `fuzzy` | Remembered mode | Rank fuzzy matches for this call. |
 | `ignore_case` | `false` | Ignore ASCII case even when the query contains uppercase letters. |
-| `memory` | `256` | MiB for text and line indexes. Hay searches files beyond the budget from disk. |
+| `memory` | `256` | Cache budget in MiB for text, indexes and file summaries. Set to `0` to search files directly from disk. |
 | `max_file_size` | `1048576` | Maximum file size in bytes. |
 | `limit` | `32` | Number of results to show, from 1 to 128. |
 | `hidden` | `false` | Include dotfiles and hidden directories. |
 | `no_ignore` | `false` | Include files excluded by Git ignore rules, your global Git ignore file or `.ignore` files. |
 
-Grep reads saved UTF-8 files. Unsaved buffer edits are excluded. You can name a hidden or ignored file directly. If you pass an empty path or a path that does not exist, the picker reports an error. Results can appear during the initial scan. Enter waits for the current query to finish so it opens the final selection. The picker refreshes on save and checks for external changes when you reopen it.
+Grep reads saved UTF-8 files. Unsaved buffer edits are excluded. You can name a hidden or ignored file directly. If you pass an empty path or a path that does not exist, the picker reports an error. Results can appear during the initial scan. Enter waits for the current query to finish so it opens the final selection.
+
+The picker reuses results for recent queries and refreshes them when you save a file in Neovim. If another program edits a file, reopen the picker to check for changes.
 
 ## Tests
 

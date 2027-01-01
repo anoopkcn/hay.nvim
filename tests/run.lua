@@ -16,6 +16,13 @@ write(".gitignore", "excluded.lua")
 write("excluded.lua", "ignored")
 for i = 1, 150 do write("many" .. i .. ("x"):rep(100), "") end
 
+vim.fn.mkdir(root .. "/large")
+local function write_log(text)
+    assert(vim.fn.writefile({ text, ("x"):rep(1024 * 1024) }, root .. "/large/log") == 0)
+end
+write_log("before")
+local log_settled_at = vim.uv.hrtime() + 1e9
+
 local editor = vim.fn.jobstart({ vim.v.progpath, "--headless", "--embed", "-u", "NONE", "-i", "NONE", "-n" }, {
     rpc = true,
 })
@@ -425,6 +432,28 @@ local function test()
         vim.notify = notify
     ]])
     expect("closed()")
+    run('require("hay").stop()')
+    expect("closed() and not hay_job()")
+
+    assert(vim.wait(1100, function() return vim.uv.hrtime() >= log_settled_at end))
+    run([[
+        require("hay").grep({
+            path = "large", memory = 1, max_file_size = 2 * 1024 * 1024,
+            literal = true, query = "before",
+        })
+    ]])
+    expect('vim.trim(results()[1] or "") == "log:1:1  before"')
+    local log_job = assert(run("return hay_job()"))
+    input("<C-u>edit")
+    expect('vim.trim(results()[1] or "") == "No matches"')
+    write_log("edited")
+    input("ed")
+    expect('vim.trim(results()[1] or "") == "log:1:1  edited"')
+    input("<M-Tab><C-u>^before$")
+    expect('mode_flag() == "-e" and vim.trim(results()[1] or "") == "No matches"')
+    input("<C-u>^edit.d$")
+    expect('vim.trim(results()[1] or "") == "log:1:1  edited"')
+    assert(vim.deep_equal({ log_job }, run("return hay_jobs()")))
     run('require("hay").stop()')
     expect("closed() and not hay_job()")
 
