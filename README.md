@@ -4,11 +4,11 @@ Find files and search their contents in Neovim with [Hay](https://github.com/ano
 
 The border above the prompt shows the matching mode and the number of matches, as in `-l, 32 matches`. A plus sign, as in `128+ matches`, means there may be more, because the search is still running or Hay did not report the number.
 
-Both pickers load up to 128 matches at a time. Move down from the last row to load more when Hay reports a total. The current Hay source supports paging at any memory budget. The 0.17.1 release requires the whole project to fit in the grep cache to page through grep results.
+Both pickers load up to 128 matches at a time. Move down from the last row to load more when Hay reports a total. Hay 0.18.0 supports paging at any memory budget. With Hay 0.17.1, grep can load more matches only when every file fits in the cache.
 
 ## Setup
 
-We recommend [Hay 0.16.1](https://github.com/anoopkcn/hay/releases/tag/v0.16.1) or later for faster repeated searches in large projects. The minimum version is 0.16.0, which introduced `--glob`. With an older version, the picker closes and asks you to update. Run `hay --version` to check which version is on your `PATH`.
+We recommend [Hay 0.18.0](https://github.com/anoopkcn/hay/releases/tag/v0.18.0) or later for lower memory use and paging in large projects. The minimum version is 0.16.0, which introduced `--glob`. With an older version, the picker closes and asks you to update. Run `hay --version` to check which version is on your `PATH`.
 
 To build Hay from source, run `zig build --release` in the Hay checkout and add its `zig-out/bin` directory to your `PATH`.
 
@@ -77,7 +77,7 @@ If your desktop intercepts `Alt-Tab`, you can open a picker directly in the mode
 
 The first picker starts one Hay process. Both pickers reuse it for the same directory. Hay reads files as you search their contents. Switching pickers or matching modes, changing the query or adjusting `ignore_case` or `limit` keeps the same process. Changing `memory` or `max_file_size` rebuilds the grep cache.
 
-By default the current Hay source keeps up to 32 MiB of file summaries and reads source text on demand. Summaries let later literal and regex searches skip files that cannot match. A positive `memory` setting also caches source text and indexes, which can speed up repeated searches, especially fuzzy grep. Hay 0.17.1 defaults to a 256 MiB text and index budget.
+By default, Hay 0.18.0 keeps up to 32 MiB of file summaries and reads source text on demand. Summaries let later literal and regex searches skip files that cannot match. A positive `memory` setting also caches source text and indexes, which can speed up repeated searches, especially fuzzy grep. Hay 0.17.1 defaults to a 256 MiB text and index budget.
 
 Changing directories, targeting a single file or changing `hidden` or `no_ignore` replaces the session. If Hay exits unexpectedly during a search, the plugin retries once. Call `require("hay").stop()` to close the picker and release both caches. Exiting Neovim also stops Hay.
 
