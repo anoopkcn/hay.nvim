@@ -92,7 +92,7 @@ Press `<leader>ff` and start typing a file name or path.
 
 A `+` marks each selected file. The count beside the prompt includes files hidden by the current query, so you can mark files across several searches. Press `Enter` to open the first file you marked in the original window. Neovim adds the rest to the buffer list in the order you marked them.
 
-By default Hay searches the current window's working directory, skips hidden files and respects Git ignore rules. It shows up to 128 paths per query. You can choose a directory and an initial query, include hidden files with `hidden = true` or skip ignore rules with `no_ignore = true`.
+By default Hay searches the current window's working directory and skips hidden files. It also skips files excluded by Git ignore rules, your global Git ignore file or `.ignore` files. It shows up to 128 paths per query. You can choose a directory and an initial query, include hidden files with `hidden = true` or skip ignore rules with `no_ignore = true`.
 
 ```lua
 require("hay").find_files({ cwd = "~/develop", query = "initlua" })
@@ -129,7 +129,7 @@ require("hay").grep({ cwd = "~/develop", memory = 1024 })
 | `max_file_size` | `1048576` | Maximum file size in bytes. |
 | `limit` | `32` | Number of results to show, from 1 to 128. |
 | `hidden` | `false` | Include dotfiles and hidden directories. |
-| `no_ignore` | `false` | Skip Git ignore rules. |
+| `no_ignore` | `false` | Include files excluded by Git ignore rules, your global Git ignore file or `.ignore` files. |
 
 Grep reads saved UTF-8 files. Unsaved buffer edits are excluded. You can name a hidden or ignored file directly. If you pass an empty path or a path that does not exist, the picker reports an error. Results can appear during the initial scan. Enter waits for the current query to finish so it opens the final selection. The picker refreshes on save and checks for external changes when you reopen it.
 
