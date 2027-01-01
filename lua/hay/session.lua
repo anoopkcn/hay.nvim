@@ -16,10 +16,10 @@ local function fail(w, message)
     M.stop()
 end
 
-local function send(w, text, refresh)
+local function send(w, text, refresh, offset)
     w.id = w.id + 1
     local request = w.request
-    request.id, request.query, request.refresh = w.id, text, refresh
+    request.id, request.query, request.refresh, request.offset = w.id, text, refresh, offset
     local line = vim.json.encode(request)
     local ok, sent = pcall(vim.fn.chansend, w.job, line .. "\n")
     if not ok or sent == 0 then pcall(vim.fn.jobstop, w.job) end
@@ -39,15 +39,18 @@ local function launch(w)
                 tail[#tail + 1] = part
                 line, tail = table.concat(tail), {}
             end
-            local first = w.request.mode == "files" and w.request.query == ""
+            local offset = w.request.offset or 0
+            local first = w.request.mode == "files" and w.request.query == "" and offset == 0
             if line ~= "" and (w.client or first) then
                 local ok, page = pcall(vim.json.decode, line)
                 if not ok or type(page) ~= "table" or type(page.results) ~= "table" then
                     return fail(w, "Invalid response from Hay")
                 end
                 if page.id == w.id or page.id == 0 then
-                    if first and not page.error then w.first = page.results end
-                    if w.client then w.client.results(page.results, page.done, page.error) end
+                    local total = page.total
+                    if page.done and not total and #page.results < w.request.limit then total = offset + #page.results end
+                    if first and not page.error then w.first, w.total = vim.list_slice(page.results), total end
+                    if w.client then w.client.results(page.results, page.done, page.error, total, page.count) end
                 end
             end
         end
@@ -136,16 +139,25 @@ function M.start(kind, options, client)
     end
     if kind == "files" then w.buffers = w.buffers or {} end
     w.client, w.retried = client, false
+    local function search(page, rescan)
+        local cached = kind == "files" and refresh and page.text == "" and w.first or nil
+        request.literal = page.mode == "literal" or nil
+        request.regex = page.mode == "regex" or nil
+        send(w, page.text, refresh or rescan, page.offset)
+        refresh = false
+        return cached, w.total
+    end
     return {
         cwd = cwd,
         buffers = w.buffers,
-        search = function(page, rescan)
-            local cached = kind == "files" and refresh and page.text == "" and w.first or nil
-            request.literal = page.mode == "literal" or nil
-            request.regex = page.mode == "regex" or nil
-            send(w, page.text, refresh or rescan)
-            refresh = false
-            return cached
+        search = search,
+        more = function(page, delta, queue)
+            local loaded = #(page.items or page.paths)
+            if delta < 0 or page.row < loaded or loaded >= (page.total or 0) then return false end
+            page.done, page.offset = false, loaded
+            queue[1] = page
+            search(page, false)
+            return true
         end,
         detach = function()
             if w.client ~= client then return end

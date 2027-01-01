@@ -158,10 +158,10 @@ function M.open(actions, kind, options, buffers)
         mark = function(row, marked)
             api.nvim_buf_set_text(list, row - 1, 0, row - 1, 1, { marked and "+" or " " })
         end,
-        render = function(paths, marked, spans, message, more)
+        render = function(paths, marked, spans, message, total)
             matches = nil
             if #paths > 0 then
-                matches = #paths .. (more and "+ matches" or #paths == 1 and " match" or " matches")
+                matches = (total or #paths) .. (not total and "+ matches" or total == 1 and " match" or " matches")
             end
             show_title()
             local lines = {}

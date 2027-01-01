@@ -23,6 +23,14 @@ end
 write_log("before")
 local log_settled_at = vim.uv.hrtime() + 1e9
 
+local function probe(request)
+    local reply = vim.system({ "hay", "--session", "--json" }, { cwd = root, stdin = vim.json.encode(request) .. "\n" }):wait()
+    return vim.json.decode(vim.trim(reply.stdout):match("[^\n]+$"))
+end
+local total = probe({ id = 1, mode = "files" }).total
+local uncached = probe({ id = 1, mode = "grep", query = "alpha", grep_memory = 0 })
+local count = uncached.total or uncached.count
+
 local editor = vim.fn.jobstart({ vim.v.progpath, "--headless", "--embed", "-u", "NONE", "-i", "NONE", "-n" }, {
     rpc = true,
 })
@@ -108,6 +116,14 @@ local function test()
             return {}
         end
 
+        function selected()
+            for _, win in ipairs(vim.api.nvim_list_wins()) do
+                if not vim.api.nvim_win_get_config(win).focusable then
+                    return vim.api.nvim_win_get_cursor(win)[1]
+                end
+            end
+        end
+
         function press(key)
             vim.fn.maparg(key, "i", false, true).callback()
         end
@@ -128,7 +144,7 @@ local function test()
     ]], vim.fn.getcwd(), root)
 
     input(" ff")
-    expect('vim.fn.mode() == "i" and mode_flag() == "-z" and #results() == 128 and counts() == "128+ matches"')
+    expect('vim.fn.mode() == "i" and mode_flag() == "-z" and #results() == 128 and counts() == "' .. (total or "128+") .. ' matches"')
     local files = assert(run("return hay_job()"))
     check_target(".")
     local prompt, list = unpack(run("return { vim.api.nvim_get_current_buf(), result_buf }"))
@@ -382,7 +398,7 @@ local function test()
     write("src/long", ("猫"):rep(2500) .. "needle" .. ("é"):rep(2500))
     run('require("hay").grep({ cwd = ..., memory = 0, limit = 1 })', root .. "/src")
     input("needle")
-    expect('#results() == 1 and results()[1]:find("long:1:7501", 1, true) and counts() == "1+ matches"')
+    expect('#results() == 1 and results()[1]:find("long:1:7501", 1, true) and counts() == "' .. (count and "1 match" or "1+ matches") .. '"')
     expect("#hay_jobs() == 1 and hay_job() ~= " .. job)
     input("<CR>")
     expect('vim.fn.mode() == "n" and vim.api.nvim_win_get_cursor(0)[2] == 7500')
@@ -468,6 +484,127 @@ local function test()
     assert(vim.deep_equal({ log_job }, run("return hay_jobs()")))
     run('require("hay").stop()')
     expect("closed() and not hay_job()")
+
+    if total then
+        input(" ff<C-u>many")
+        expect('#results() == 128 and counts() == "150 matches"')
+        input(("<Down>"):rep(127))
+        expect("selected() == 128 and #results() == 128")
+        input("<Down>")
+        expect("selected() == 129 and #results() == 150")
+        local names = run("return results()")
+        local seen = {}
+        for _, path in ipairs(names) do
+            assert(path:find("many", 1, true) and not seen[path])
+            seen[path] = true
+        end
+        input(("<Down>"):rep(30))
+        expect("selected() == 150 and #results() == 150")
+        input("<Esc>")
+        expect("closed()")
+        input(" ffmany" .. ("<Down>"):rep(140) .. "<CR>")
+        expect('closed() and vim.api.nvim_buf_get_name(0) == "' .. root .. "/" .. vim.trim(names[141]) .. '"')
+        input(" ffm<BS>" .. ("<Down>"):rep(128))
+        expect('selected() == 129 and counts() == #results() .. " matches"')
+        input("<Esc>")
+        expect("closed()")
+        assert(run('require("hay").find_files() return #results()') == 128)
+        input("<Esc>")
+        expect("closed()")
+
+        local lines = {}
+        for i = 1, 300 do lines[i] = "page line " .. i end
+        assert(vim.fn.writefile(lines, root .. "/pages") == 0)
+        local function open(options)
+            run([[
+                require("hay").grep(vim.tbl_extend("force", { path = "pages", literal = true, query = "page line" }, ...))
+            ]], options or vim.empty_dict())
+        end
+        open()
+        expect('#results() == 128 and counts() == "300 matches"')
+        input(("<Down>"):rep(299))
+        expect('selected() == 300 and #results() == 300 and results()[300]:find(":300:1  page line 300", 1, true)')
+        input("<Down><Up>")
+        expect("selected() == 299 and #results() == 300")
+        input(" 30")
+        expect("#results() == 2 and selected() == 1")
+        input("<BS><BS><BS>")
+        expect("#results() == 300 and selected() == 1")
+        input("<Esc>")
+        expect("closed()")
+
+        open()
+        expect("#results() == 128")
+        input(("<Tab>"):rep(130))
+        expect('selected() == 131 and counts() == "300 matches, 130 marked"')
+        input("<C-q>")
+        expect('vim.bo.buftype == "quickfix" and #vim.fn.getqflist() == 130')
+        assert(run([[
+            for i, hit in ipairs(vim.fn.getqflist()) do
+                if hit.lnum ~= i then return false end
+            end
+            return true
+        ]]))
+        run("vim.cmd.cclose()")
+        expect("closed()")
+
+        open()
+        expect("#results() == 128")
+        input(("<Down>"):rep(127))
+        expect("selected() == 128")
+        run('press("<Down>") vim.api.nvim_set_current_line("page line 2")')
+        expect('#results() == 111 and selected() == 1 and counts() == "111 matches"')
+        input("<End><BS><BS>")
+        expect("#results() == 128 and selected() == 1")
+        input(("<Down>"):rep(128))
+        expect("selected() == 129 and #results() == 256")
+        input("<Esc>")
+        expect("closed()")
+
+        open({ memory = 0 })
+        expect('mode_flag() == "-l" and #results() == 128 and counts() == "' .. (uncached.total and "300" or "128+") .. ' matches"')
+        if uncached.total then
+            input(("<Down>"):rep(299))
+            expect('selected() == 300 and #results() == 300 and results()[300]:find(":300:1  page line 300", 1, true)')
+        end
+        input("<Esc>")
+        expect("closed()")
+        open({ memory = 0, literal = false, fuzzy = true })
+        expect('mode_flag() == "-z" and #results() == 128 and counts() == "' .. (count and "300" or "128+") .. ' matches"')
+        input(("<Down>"):rep(130) .. "<Tab>")
+        if uncached.total then
+            expect('selected() == 132 and #results() == 256 and counts() == "300 matches, 1 marked"')
+        else
+            expect('selected() == 128 and #results() == 128 and counts() == "' .. (count and "300" or "128+") .. ' matches, 1 marked"')
+        end
+        input("<Esc>")
+        expect("closed()")
+
+        open({ limit = 10 })
+        expect('#results() == 10 and counts() == "300 matches"')
+        input(("<Down>"):rep(9))
+        expect("selected() == 10")
+        run('press("<Down>") press("<CR>")')
+        expect('closed() and vim.api.nvim_get_current_line() == "page line 11"')
+
+        open()
+        expect("#results() == 128")
+        input(("<Down>"):rep(127))
+        expect("selected() == 128")
+        local crashed = run([[
+            local job = hay_job()
+            local pid = vim.fn.jobpid(job)
+            vim.uv.kill(pid, "sigstop")
+            press("<Down>")
+            vim.uv.kill(pid, "sigkill")
+            return job
+        ]])
+        expect("#hay_jobs() == 1 and hay_job() ~= " .. crashed .. " and #results() == 128 and selected() == 1")
+        input(("<Down>"):rep(128))
+        expect("selected() == 129 and #results() == 256")
+        run('require("hay").stop()')
+        expect("closed() and not hay_job()")
+    end
 
     local name = "src/-my #100% | quit.lua"
     local path = root .. "/" .. name
@@ -596,4 +733,4 @@ local ok, err = xpcall(test, debug.traceback)
 vim.fn.jobstop(editor)
 vim.fn.delete(root, "rf")
 assert(ok, err)
-print("hay.nvim tests passed")
+print("hay.nvim tests passed" .. (total and "" or ". Skipped paging because this Hay does not report totals."))

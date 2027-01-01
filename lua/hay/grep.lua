@@ -25,7 +25,6 @@ function M.open(options)
     local picker, page, session
     local marks, marked = {}, {}
     local queue, recent = {}, {}
-    local limit = options.limit or 32
 
     local function close(keep_insert)
         if not picker then return end
@@ -49,7 +48,7 @@ function M.open(options)
             selected[i] = marked[key(item)]
         end
         local message = page.error or (page.text == "" and "Type to grep") or (not page.done and "Searching…")
-        picker.render(page.rows, selected, page.spans, message, not page.done or #page.rows == limit)
+        picker.render(page.rows, selected, page.spans, message, page.done and (page.total or page.count))
         picker.select(page.row)
     end
 
@@ -61,7 +60,7 @@ function M.open(options)
             for _, cached in ipairs(recent) do
                 if cached.text == text and cached.mode == mode then
                     page = cached
-                    page.row = 1
+                    page.row, page.moves, page.done, page.action = 1, {}, true, nil
                     render()
                     return
                 end
@@ -133,31 +132,40 @@ function M.open(options)
 
     local function refresh()
         recent = {}
-        if queue[1] then
+        if queue[1] and not queue[1].offset then
             session.search(queue[1], true)
         else
-            page = nil
+            queue, page = {}, nil
             change(true)
         end
     end
 
-    local function receive(items, done, message)
+    local function receive(items, done, message, total, count)
         if not picker or not picker.active() then return end
         local target = queue[1]
         change()
         if not target or target ~= queue[1] then return end
         target.width = nil
+        if target.offset then items = vim.list_extend(target.items, items) end
         target.items, target.done, target.error = items, done, message
+        target.total, target.count = total, count
         if not done then
             if target == page then render() end
             return
         end
-        table.remove(queue, 1)
-        if not target.error and target.text ~= "" then
+        if not target.offset and not target.error and target.text ~= "" then
             if #recent == 8 then table.remove(recent, 1) end
             recent[#recent + 1] = target
         end
-        for _, action in ipairs(target.moves) do move(target, action.delta, action.mark) end
+        for i, action in ipairs(target.moves) do
+            if session.more(target, action.delta, queue) then
+                target.moves = vim.list_slice(target.moves, i)
+                return
+            end
+            move(target, action.delta, action.mark)
+        end
+        target.moves = {}
+        table.remove(queue, 1)
         if queue[1] then
             session.search(queue[1])
             return
@@ -177,7 +185,7 @@ function M.open(options)
         error = fail,
         close = close,
         restart = refresh,
-        limit = limit,
+        limit = options.limit or 128,
     })
     if not session then return fail(err) end
     refresh_active = refresh
@@ -186,6 +194,7 @@ function M.open(options)
         cancel = close,
         move = function(delta, mark)
             change()
+            if page.done then session.more(page, delta, queue) end
             if not page.done then
                 table.insert(page.moves, { delta = delta, mark = mark })
                 if mark then page.keep = true end

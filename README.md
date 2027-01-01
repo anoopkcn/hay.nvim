@@ -2,7 +2,9 @@
 
 Find files and search their contents in Neovim with [Hay](https://github.com/anoopkcn/hay). The picker shows a prompt at the top of the editor and a list of matches below it.
 
-The border above the prompt shows the matching mode and the number of matches, as in `-l, 32 matches`. A plus sign, as in `32+ matches`, means the list is full or the search is still running, so there may be more.
+The border above the prompt shows the matching mode and the number of matches, as in `-l, 32 matches`. A plus sign, as in `128+ matches`, means there may be more, because the search is still running or Hay did not report the number.
+
+Both pickers load up to 128 matches at a time. Move down from the last row to load more when Hay reports a total. The current Hay source supports paging at any memory budget. The 0.17.1 release requires the whole project to fit in the grep cache to page through grep results.
 
 ## Setup
 
@@ -73,9 +75,9 @@ If your desktop intercepts `Alt-Tab`, you can open a picker directly in the mode
 
 ## How the session works
 
-The first picker starts one Hay process. Both pickers reuse it for the same directory. Hay starts reading file contents when you first open grep. Switching pickers or matching modes, changing the query or adjusting `ignore_case` or `limit` keeps the same process. Changing `memory` or `max_file_size` rebuilds the grep cache.
+The first picker starts one Hay process. Both pickers reuse it for the same directory. Hay reads files as you search their contents. Switching pickers or matching modes, changing the query or adjusting `ignore_case` or `limit` keeps the same process. Changing `memory` or `max_file_size` rebuilds the grep cache.
 
-If a project exceeds the grep cache budget, Hay 0.16.1 and later can use part of that budget to keep short summaries of uncached files. On later literal and regex searches, Hay skips rereading an unchanged file when its summary rules out a match. Building summaries can slow the first search.
+By default the current Hay source keeps up to 32 MiB of file summaries and reads source text on demand. Summaries let later literal and regex searches skip files that cannot match. A positive `memory` setting also caches source text and indexes, which can speed up repeated searches, especially fuzzy grep. Hay 0.17.1 defaults to a 256 MiB text and index budget.
 
 Changing directories, targeting a single file or changing `hidden` or `no_ignore` replaces the session. If Hay exits unexpectedly during a search, the plugin retries once. Call `require("hay").stop()` to close the picker and release both caches. Exiting Neovim also stops Hay.
 
@@ -96,7 +98,7 @@ Press `<leader>ff` and start typing a file name or path.
 
 A `+` marks each selected file. The number of marked files appears above the prompt and includes files hidden by the current query, so you can mark files across several searches. Press `Enter` to open the first file you marked in the original window. Neovim adds the rest to the buffer list in the order you marked them.
 
-By default Hay searches the current window's working directory and skips hidden files. It also skips files excluded by Git ignore rules, your global Git ignore file or `.ignore` files. It shows up to 128 paths per query. You can choose a directory and an initial query, include hidden files with `hidden = true` or skip ignore rules with `no_ignore = true`.
+By default Hay searches the current window's working directory and skips hidden files. It also skips files excluded by Git ignore rules, your global Git ignore file or `.ignore` files. It loads up to 128 paths at a time. You can choose a directory and an initial query, include hidden files with `hidden = true` or skip ignore rules with `no_ignore = true`.
 
 ```lua
 require("hay").find_files({ cwd = "~/develop", query = "initlua" })
@@ -114,10 +116,10 @@ Each row shows the path, line number, byte column and matching text. Use the sam
 
 Press `Ctrl-q` to open the quickfix window without jumping to a match. The list contains the marked locations in marking order, or the current match if you have no marks.
 
-By default grep returns up to 32 matches. You can increase the memory budget for a larger tree.
+Leave `memory` unset to use Hay's default. To enable a 64 MiB cache for repeated searches, pass a budget when opening grep.
 
 ```lua
-require("hay").grep({ cwd = "~/develop", memory = 1024 })
+require("hay").grep({ cwd = "~/develop", memory = 64 })
 ```
 
 | Option | Default | Meaning |
@@ -129,9 +131,9 @@ require("hay").grep({ cwd = "~/develop", memory = 1024 })
 | `regex` | Remembered mode | Match a regular expression for this call. |
 | `fuzzy` | Remembered mode | Rank fuzzy matches for this call. |
 | `ignore_case` | `false` | Ignore ASCII case even when the query contains uppercase letters. |
-| `memory` | `256` | Cache budget in MiB for text, indexes and file summaries. Set to `0` to search files directly from disk. |
+| `memory` | Hay default | Cache budget in MiB for text, indexes and summaries. Set to `0` to disable these caches. The process also uses memory for file names, metadata and results. |
 | `max_file_size` | `1048576` | Maximum file size in bytes. |
-| `limit` | `32` | Number of results to show, from 1 to 128. |
+| `limit` | `128` | Number of matches to load at a time, from 1 to 128. |
 | `hidden` | `false` | Include dotfiles and hidden directories. |
 | `no_ignore` | `false` | Include files excluded by Git ignore rules, your global Git ignore file or `.ignore` files. |
 

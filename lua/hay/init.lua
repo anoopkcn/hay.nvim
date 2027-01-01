@@ -20,7 +20,6 @@ local function files(options)
     local picker, session, current
     local pending = {}
     local marks, marked = {}, {}
-    local limit = 128
 
     local function close(keep_insert)
         if not picker then return end
@@ -34,10 +33,10 @@ local function files(options)
         vim.notify("hay.nvim: " .. message, vim.log.levels.ERROR)
     end
 
-    local function preview(page, paths)
+    local function preview(page, paths, total)
         if page ~= current or page.paths or #page.moves > 0 then return end
         if #paths > 0 then page.paths = paths end
-        picker.render(paths, marked, nil, "Refreshing…", #paths == limit)
+        picker.render(paths, marked, nil, "Refreshing…", total)
         picker.select(1)
     end
 
@@ -48,8 +47,8 @@ local function files(options)
         current = { text = text, mode = mode, row = 1, moves = {} }
         pending[#pending + 1] = current
         if #pending == 1 then
-            local cached = session.search(current)
-            if cached then preview(current, cached) end
+            local cached, total = session.search(current)
+            if cached then preview(current, cached, total) end
         end
     end
 
@@ -99,14 +98,15 @@ local function files(options)
         end
     end
 
-    local function receive(paths, done, message)
+    local function receive(paths, done, message, total)
         if not picker or not picker.active() then return end
         local page = pending[1]
         change()
         if not page or page ~= pending[1] then return end
-        if not done then return preview(page, paths) end
-        table.remove(pending, 1)
-        if page.paths and (page.moved or page.action) then
+        if not done then return preview(page, paths, total) end
+        if page.offset then
+            paths = vim.list_extend(page.paths, paths)
+        elseif page.paths and (page.moved or page.action) then
             local row = vim.fn.index(paths, page.paths[page.row]) + 1
             page.row = math.max(1, row)
             for path in pairs(page.toggled or {}) do
@@ -117,13 +117,21 @@ local function files(options)
             end
             if row == 0 and #marks == 0 then page.action = nil end
         end
-        page.paths, page.done = paths, true
-        for _, key in ipairs(page.moves) do move(page, key.delta, key.mark) end
+        page.paths, page.done, page.total = paths, true, total
+        for i, key in ipairs(page.moves) do
+            if session.more(page, key.delta, pending) then
+                page.moves = vim.list_slice(page.moves, i)
+                return
+            end
+            move(page, key.delta, key.mark)
+        end
+        page.moves = {}
+        table.remove(pending, 1)
         if pending[1] then
             session.search(pending[1])
             return
         end
-        picker.render(paths, marked, nil, message, #paths == limit)
+        picker.render(paths, marked, nil, message, total)
         picker.select(page.row)
         if page.action then open_selected(page.action) end
     end
@@ -134,14 +142,14 @@ local function files(options)
         error = fail,
         close = close,
         restart = function()
-            if pending[1] then
+            if pending[1] and not pending[1].offset then
                 session.search(pending[1])
             else
-                current = nil
+                pending, current = {}, nil
                 change()
             end
         end,
-        limit = limit,
+        limit = 128,
     })
     if not session then return fail(err) end
     picker = require("hay.picker").open({
@@ -150,7 +158,8 @@ local function files(options)
         move = function(delta, mark)
             change()
             if mark then current.has_toggle = true end
-            if not current.paths then
+            if current.done then session.more(current, delta, pending) end
+            if not current.paths or (current.offset and not current.done) then
                 current.moves[#current.moves + 1] = { delta = delta, mark = mark }
                 return
             end
