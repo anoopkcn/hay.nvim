@@ -63,8 +63,8 @@ local function launch(w)
             if worker ~= w or id ~= w.job then return end
             w.job = nil
             if not w.client then return M.stop() end
-            if diagnostic:find("unknown option '--in'", 1, true) then
-                return fail(w, "Update Hay to 0.10.0 or later. " .. w.exe .. " does not support --in.")
+            if diagnostic:find("unknown option '--glob'", 1, true) then
+                return fail(w, "Update Hay to 0.16.0 or later. " .. w.exe .. " does not support --glob.")
             end
             if w.retried or code == 2 then
                 return fail(w, diagnostic ~= "" and vim.trim(diagnostic) or ("Hay exited with status " .. code))
@@ -109,7 +109,7 @@ function M.start(kind, options, client)
     local cwd, path = target(kind, options)
     if not cwd then return nil, path end
     local exe = vim.fn.exepath("hay")
-    local command = { "hay", "--in", path, "--session", "--json" }
+    local command = { "hay", "--glob", path, "--session", "--json" }
     if options.hidden then table.insert(command, "--hidden") end
     if options.no_ignore then table.insert(command, "--no-ignore") end
 

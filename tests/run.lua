@@ -37,7 +37,7 @@ end
 local function test()
     local function check_target(path)
         local args = run("return vim.api.nvim_get_chan_info(hay_job()).argv")
-        assert(args[2] == "--in" and args[3] == path)
+        assert(args[2] == "--glob" and args[3] == path)
     end
 
     run([[
@@ -520,14 +520,14 @@ local function test()
     expect("closed() and not hay_job()")
     local old = root .. "/old"
     vim.fn.mkdir(old)
-    vim.fn.writefile({ "#!/bin/sh", [[echo "hay: unknown option '--in'. Try --help." >&2]], "exit 2" }, old .. "/hay")
+    vim.fn.writefile({ "#!/bin/sh", [[echo "hay: unknown option '--glob'. Try --help." >&2]], "exit 2" }, old .. "/hay")
     assert(vim.fn.setfperm(old .. "/hay", "rwxr-xr-x") == 1)
     run([[
         vim.env.PATH = ... .. ":" .. vim.env.PATH
         vim.notify = function(msg) failure = msg end
     ]], old)
     input(" ff")
-    expect('closed() and failure and failure:find("Update Hay to 0.10.0", 1, true) ~= nil')
+    expect('closed() and failure and failure:find("Update Hay to 0.16.0", 1, true) ~= nil')
     run('failure, vim.env.PATH = nil, "/nonexistent"')
     input(" ff")
     expect('closed() and failure and failure:find("hay", 1, true) ~= nil')
