@@ -54,11 +54,11 @@ require("hay").grep({ path = vim.api.nvim_buf_get_name(0) })
 
 ## Switch matching modes
 
-Grep starts in literal mode, so `readConfig(value)` matches that exact text, including the parentheses. File search starts in fuzzy mode, so `hypck` matches `lua/hay/picker.lua`.
+Grep first opens in literal mode, so `readConfig(value)` matches that exact text, including the parentheses. File search first opens in fuzzy mode, so `hypck` matches `lua/hay/picker.lua`.
 
-Press `Alt-Tab` to cycle from literal to regex to fuzzy and back to literal. The border above the prompt shows `-l` for literal, `-e` for regex or `-z` for fuzzy. Switching modes keeps your query and marks. Each picker remembers its last `Alt-Tab` selection until you exit Neovim.
+Press `Alt-Tab` to cycle from literal to regex to fuzzy and back to literal. The border above the prompt shows `-l` for literal, `-e` for regex or `-z` for fuzzy. Switching modes keeps your query and marks. Each picker remembers its last `Alt-Tab` selection, including after you restart Neovim. The selections are saved in the `hay` folder inside `stdpath("state")`. If several Neovim instances are open, each one keeps its own selection and a new instance starts with the latest one.
 
-To override the remembered mode for one call, set `literal`, `regex` or `fuzzy` to `true`. Setting more than one to `true` reports an error and leaves the picker closed. To keep the previous fuzzy grep behavior, use `require("hay").grep({ fuzzy = true })` in your key mapping.
+To override the remembered mode for one call, set `literal`, `regex` or `fuzzy` to `true`. Setting more than one to `true` reports an error and leaves the picker closed. To open grep in fuzzy mode every time, use `require("hay").grep({ fuzzy = true })` in your key mapping.
 
 If you pass only `false` values for the mode options, `fuzzy = false` selects literal matching. Passing just `literal = false`, `regex = false` or both still selects fuzzy matching.
 

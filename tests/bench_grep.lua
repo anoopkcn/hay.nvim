@@ -5,7 +5,7 @@ local cwd = assert(arg[1], "Pass a source directory and one or more queries")
 assert(arg[2], "Pass at least one query")
 
 local function measure(query)
-    hay.grep({ cwd = cwd })
+    hay.grep({ cwd = cwd, literal = true })
     local input = api.nvim_get_current_buf()
     local list
     for _, win in ipairs(api.nvim_list_wins()) do

@@ -31,10 +31,16 @@ local total = probe({ id = 1, mode = "files" }).total
 local uncached = probe({ id = 1, mode = "grep", query = "alpha", grep_memory = 0 })
 local count = uncached.total or uncached.count
 
-local editor = vim.fn.jobstart({ vim.v.progpath, "--headless", "--embed", "-u", "NONE", "-i", "NONE", "-n" }, {
-    rpc = true,
-})
-assert(editor > 0)
+local state = vim.fn.tempname()
+local function launch(state_home)
+    local channel = vim.fn.jobstart({ vim.v.progpath, "--headless", "--embed", "-u", "NONE", "-i", "NONE", "-n" }, {
+        rpc = true,
+        env = { XDG_STATE_HOME = state_home },
+    })
+    assert(channel > 0)
+    return channel
+end
+local editor = launch(state)
 
 local function run(code, ...)
     return vim.rpcrequest(editor, "nvim_exec_lua", code, { ... })
@@ -727,10 +733,39 @@ local function test()
     input(" fg")
     expect('closed() and failure and failure:find("grep", 1, true) ~= nil')
     assert(run("return vim.v.errmsg") == "")
+
+    local function restart(state_home)
+        vim.fn.jobstop(editor)
+        editor = launch(state_home)
+        run([[
+            local plugin, root = ...
+            vim.opt.runtimepath:prepend(plugin)
+            vim.cmd.cd(vim.fn.fnameescape(root))
+            function flag(kind, options)
+                require("hay")[kind](options)
+                return vim.api.nvim_win_get_config(0).title[1][1]:match("%-%a")
+            end
+        ]], vim.fn.getcwd(), root)
+    end
+    restart(state)
+    assert(run('return flag("grep", { regex = true })') == "-e")
+    assert(run('return flag("grep")') == "-z")
+    assert(run('return flag("find_files")') == "-l")
+    local saved = run('return vim.fn.stdpath("state")') .. "/hay/grep"
+    vim.fn.writefile({ "unknown" }, saved)
+    restart(state)
+    assert(run('return flag("grep")') == "-l")
+    restart(root .. "/pick")
+    assert(run('return flag("grep")') == "-l")
+    assert(run([[
+        vim.fn.maparg("<M-Tab>", "i", false, true).callback()
+        return flag("grep")
+    ]]) == "-e")
 end
 
 local ok, err = xpcall(test, debug.traceback)
 vim.fn.jobstop(editor)
 vim.fn.delete(root, "rf")
+vim.fn.delete(state, "rf")
 assert(ok, err)
 print("hay.nvim tests passed" .. (total and "" or ". Skipped paging because this Hay does not report totals."))

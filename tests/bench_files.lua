@@ -31,7 +31,7 @@ end
 local function measure(reopen)
     first, final = nil, nil
     local before = vim.uv.hrtime()
-    hay.find_files({ cwd = cwd })
+    hay.find_files({ cwd = cwd, fuzzy = true })
     if reopen then assert(first, "Hay must support --session --json") end
     assert(vim.wait(10000, function() return final ~= nil end, 1), "Timed out waiting for files")
     close()

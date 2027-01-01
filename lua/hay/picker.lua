@@ -2,8 +2,31 @@ local api = vim.api
 local ns = api.nvim_create_namespace("hay")
 local M = {}
 local next_mode = { fuzzy = "literal", literal = "regex", regex = "fuzzy" }
-local last_mode = { files = "fuzzy", grep = "literal" }
+local default_mode = { files = "fuzzy", grep = "literal" }
+local last_mode = {}
 local flags = { fuzzy = "-z", literal = "-l", regex = "-e" }
+
+local function mode_file(kind)
+    return vim.fs.joinpath(vim.fn.stdpath("state"), "hay", kind)
+end
+
+local function recall(kind)
+    local file = io.open(mode_file(kind))
+    local mode = file and file:read()
+    if file then file:close() end
+    return flags[mode] and mode or default_mode[kind]
+end
+
+local function remember(kind, mode)
+    last_mode[kind] = mode
+    local path = mode_file(kind)
+    pcall(vim.fn.mkdir, vim.fs.dirname(path), "p")
+    local file = io.open(path, "w")
+    if file then
+        file:write(mode)
+        file:close()
+    end
+end
 
 local function layout()
     local width = math.max(1, math.floor(vim.o.columns / 2))
@@ -90,6 +113,7 @@ end
 
 function M.open(actions, kind, options, buffers)
     local input_config, list_config = layout()
+    last_mode[kind] = last_mode[kind] or recall(kind)
     local mode = last_mode[kind]
     if options.regex then
         mode = "regex"
@@ -131,7 +155,7 @@ function M.open(actions, kind, options, buffers)
 
     actions.cycle = function()
         mode = next_mode[mode]
-        last_mode[kind] = mode
+        remember(kind, mode)
         show_title()
         actions.change()
     end
