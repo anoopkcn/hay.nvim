@@ -2,7 +2,7 @@
 
 Find files and search their contents in Neovim with [Hay](https://github.com/anoopkcn/hay). The picker shows a prompt at the top of the editor and a list of matches below it.
 
-The border above the prompt shows the number of matches. A plus sign, as in `32+ matches`, means the list is full or the search is still running, so there may be more.
+The border above the prompt shows the matching mode and the number of matches, as in `-l, 32 matches`. A plus sign, as in `32+ matches`, means the list is full or the search is still running, so there may be more.
 
 ## Setup
 
@@ -54,7 +54,7 @@ require("hay").grep({ path = vim.api.nvim_buf_get_name(0) })
 
 Grep starts in literal mode, so `readConfig(value)` matches that exact text, including the parentheses. File search starts in fuzzy mode, so `hypck` matches `lua/hay/picker.lua`.
 
-Press `Alt-Tab` to cycle from literal to regex to fuzzy and back to literal. The right side of the prompt shows `-l` for literal, `-e` for regex or `-z` for fuzzy. Switching modes keeps your query and marks. Each picker remembers its last `Alt-Tab` selection until you exit Neovim.
+Press `Alt-Tab` to cycle from literal to regex to fuzzy and back to literal. The border above the prompt shows `-l` for literal, `-e` for regex or `-z` for fuzzy. Switching modes keeps your query and marks. Each picker remembers its last `Alt-Tab` selection until you exit Neovim.
 
 To override the remembered mode for one call, set `literal`, `regex` or `fuzzy` to `true`. Setting more than one to `true` reports an error and leaves the picker closed. To keep the previous fuzzy grep behavior, use `require("hay").grep({ fuzzy = true })` in your key mapping.
 

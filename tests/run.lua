@@ -76,16 +76,25 @@ local function test()
             return hay_jobs()[1]
         end
 
+        function title()
+            local parts = vim.api.nvim_win_get_config(0).title
+            return parts and parts[1][1] or ""
+        end
+
         function mode_flag()
-            local hay = vim.api.nvim_get_namespaces().hay
-            for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, hay, 0, -1, { details = true })) do
-                if mark[4].virt_text_pos == "right_align" then return vim.trim(mark[4].virt_text[1][1]) end
-            end
+            return title():match("^ (%-%a)")
         end
 
         function counts()
-            local title = vim.api.nvim_win_get_config(0).title
-            return title and vim.trim(title[1][1]) or ""
+            return title():match("^ %-%a, (.*) $") or ""
+        end
+
+        function prompt_row()
+            vim.cmd.redraw()
+            local config = vim.api.nvim_win_get_config(0)
+            local row = {}
+            for col = 1, config.width do row[col] = vim.fn.screenstring(config.row + 2, config.col + 1 + col) end
+            return vim.trim(table.concat(row))
         end
 
         function results()
@@ -97,6 +106,10 @@ local function test()
                 end
             end
             return {}
+        end
+
+        function press(key)
+            vim.fn.maparg(key, "i", false, true).callback()
         end
 
         function closed()
@@ -122,9 +135,13 @@ local function test()
     run('require("hay").grep({ query = "alpha", memory = 0 })')
     expect('mode_flag() == "-l" and #results() == 2 and results()[1]:find(":1:1  alpha", 1, true)')
     assert(vim.deep_equal({ files }, run("return hay_jobs()")))
-    expect('counts() == "2 matches"')
+    expect('title() == " -l, 2 matches " and prompt_row() == "❯ alpha"')
+    assert(run('press("<M-Tab>") return mode_flag()') == "-e")
+    expect('title() == " -e, 2 matches "')
+    assert(run('press("<M-Tab>") press("<M-Tab>") return mode_flag()') == "-l")
+    expect('title() == " -l, 2 matches "')
     input("<C-u>Alpha")
-    expect('vim.trim(results()[1]) == "No matches" and counts() == ""')
+    expect('vim.trim(results()[1]) == "No matches" and title() == " -l "')
     run('require("hay").grep({ query = "apha", fuzzy = true })')
     expect('mode_flag() == "-z" and #results() == 2')
     run('require("hay").grep()')
@@ -164,20 +181,15 @@ local function test()
 
     input(" ff")
     expect("#results() == 128")
-    local width = run("return vim.api.nvim_win_get_width(0)")
-    for i = 1, width + 5 do
-        input("x")
-        expect("#vim.api.nvim_get_current_line() == " .. i .. " and vim.fn.wincol() <= " .. width - 3)
-    end
     run("vim.api.nvim_set_current_win(origin)")
     expect("closed()")
 
     input(" ffpick<Tab><Tab>")
-    expect('results()[1] == "+ pick" and results()[2] == "+ picks" and counts() == "3 matches, 2 marked"')
+    expect('results()[1] == "+ pick" and results()[2] == "+ picks" and title() == " -z, 3 matches, 2 marked "')
     input("<Up><S-Tab>")
     expect('results()[1] == "+ pick" and results()[2] == "  picks"')
     input("<C-u>excluded")
-    expect('vim.trim(results()[1] or "") == "No matches" and counts() == "1 marked"')
+    expect('vim.trim(results()[1] or "") == "No matches" and title() == " -z, 1 marked "')
     input("<C-u>pick")
     expect('results()[1] == "+ pick"')
     input("<Esc>")

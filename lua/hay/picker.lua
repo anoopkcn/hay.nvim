@@ -3,7 +3,7 @@ local ns = api.nvim_create_namespace("hay")
 local M = {}
 local next_mode = { fuzzy = "literal", literal = "regex", regex = "fuzzy" }
 local last_mode = { files = "fuzzy", grep = "literal" }
-local flags = { fuzzy = " -z", literal = " -l", regex = " -e" }
+local flags = { fuzzy = "-z", literal = "-l", regex = "-e" }
 
 local function layout()
     local width = math.max(1, math.floor(vim.o.columns / 2))
@@ -110,7 +110,6 @@ function M.open(actions, kind, options, buffers)
     local query = options.query
     vim.bo[list].undolevels = -1
     vim.bo[input].textwidth = 0
-    vim.wo[prompt][0].sidescrolloff = 3
     vim.wo[results][0].cursorlineopt = "line"
     vim.wo[results][0].winhighlight = "CursorLine:PmenuSel"
     if query and query ~= "" then
@@ -122,29 +121,18 @@ function M.open(actions, kind, options, buffers)
         right_gravity = false,
     })
 
-    local flag
-    local function show_mode()
-        flag = api.nvim_buf_set_extmark(input, ns, 0, 0, {
-            id = flag,
-            virt_text = { { flags[mode], "Comment" } },
-            virt_text_pos = "right_align",
-            right_gravity = false,
-        })
-    end
-    show_mode()
-
     local matches, marks = nil, 0
-    local function show_counts()
-        local parts = { matches }
+    local function show_title()
+        local parts = { flags[mode], matches }
         if marks > 0 then parts[#parts + 1] = marks .. " marked" end
-        local title = #parts > 0 and " " .. table.concat(parts, ", ") .. " " or ""
-        api.nvim_win_set_config(prompt, { title = title, title_pos = "right" })
+        api.nvim_win_set_config(prompt, { title = " " .. table.concat(parts, ", ") .. " ", title_pos = "right" })
     end
+    show_title()
 
     actions.cycle = function()
         mode = next_mode[mode]
         last_mode[kind] = mode
-        show_mode()
+        show_title()
         actions.change()
     end
     vim.cmd.startinsert({ bang = true })
@@ -165,7 +153,7 @@ function M.open(actions, kind, options, buffers)
         end,
         count = function(n)
             marks = n
-            show_counts()
+            show_title()
         end,
         mark = function(row, marked)
             api.nvim_buf_set_text(list, row - 1, 0, row - 1, 1, { marked and "+" or " " })
@@ -175,7 +163,7 @@ function M.open(actions, kind, options, buffers)
             if #paths > 0 then
                 matches = #paths .. (more and "+ matches" or #paths == 1 and " match" or " matches")
             end
-            show_counts()
+            show_title()
             local lines = {}
             for i, path in ipairs(paths) do
                 lines[i] = (marked[spans and i or path] and "+ " or "  ") .. path
