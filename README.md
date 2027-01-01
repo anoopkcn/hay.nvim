@@ -52,7 +52,7 @@ require("hay").grep({ path = vim.api.nvim_buf_get_name(0) })
 
 Grep starts in literal mode, so `readConfig(value)` matches that exact text, including the parentheses. File search starts in fuzzy mode, so `hypck` matches `lua/hay/picker.lua`.
 
-Press `Alt-Tab` to cycle from literal to regex to fuzzy and back to literal. The upper right corner of the prompt shows the active mode and the number of marked results. Switching modes keeps your query and marks. Each picker remembers its last `Alt-Tab` selection until you exit Neovim.
+Press `Alt-Tab` to cycle from literal to regex to fuzzy and back to literal. The right side of the prompt shows `-l` for literal, `-e` for regex or `-z` for fuzzy. Switching modes keeps your query and marks. Each picker remembers its last `Alt-Tab` selection until you exit Neovim.
 
 To override the remembered mode for one call, set `literal`, `regex` or `fuzzy` to `true`. Setting more than one to `true` reports an error and leaves the picker closed. To keep the previous fuzzy grep behavior, use `require("hay").grep({ fuzzy = true })` in your key mapping.
 
@@ -90,7 +90,7 @@ Press `<leader>ff` and start typing a file name or path.
 | `Ctrl-q` | Open a quickfix list with the marked files, or the current file if none are marked. |
 | `Esc` or `Ctrl-c` | Close the picker and discard the marks. |
 
-A `+` marks each selected file. The count beside the prompt includes files hidden by the current query, so you can mark files across several searches. Press `Enter` to open the first file you marked in the original window. Neovim adds the rest to the buffer list in the order you marked them.
+A `+` marks each selected file. The number of marked files appears above the prompt and includes files hidden by the current query, so you can mark files across several searches. Press `Enter` to open the first file you marked in the original window. Neovim adds the rest to the buffer list in the order you marked them.
 
 By default Hay searches the current window's working directory and skips hidden files. It also skips files excluded by Git ignore rules, your global Git ignore file or `.ignore` files. It shows up to 128 paths per query. You can choose a directory and an initial query, include hidden files with `hidden = true` or skip ignore rules with `no_ignore = true`.
 

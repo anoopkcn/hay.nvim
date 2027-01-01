@@ -3,6 +3,7 @@ local ns = api.nvim_create_namespace("hay")
 local M = {}
 local next_mode = { fuzzy = "literal", literal = "regex", regex = "fuzzy" }
 local last_mode = { files = "fuzzy", grep = "literal" }
+local flags = { fuzzy = " -z", literal = " -l", regex = " -e" }
 
 local function layout()
     local width = math.max(1, math.floor(vim.o.columns / 2))
@@ -97,12 +98,6 @@ function M.open(actions, kind, options, buffers)
     elseif options.fuzzy or options.literal == false or options.regex == false then
         mode = "fuzzy"
     end
-    local count = 0
-    local function title()
-        local marks = count > 0 and "(" .. count .. ") " or ""
-        return " " .. marks .. "[" .. mode .. "] "
-    end
-    input_config.title, input_config.title_pos = title(), "right"
     local state = buffers or {}
     local list, results = window(list_config, false, { "├", "─", "┤", "│", "╯", "─", "╰", "│" }, state.list, buffers)
     local input, prompt = window(input_config, true, { "╭", "─", "╮", "│", "", "", "", "│" }, state.input, buffers)
@@ -115,6 +110,7 @@ function M.open(actions, kind, options, buffers)
     local query = options.query
     vim.bo[list].undolevels = -1
     vim.bo[input].textwidth = 0
+    vim.wo[prompt][0].sidescrolloff = 3
     vim.wo[results][0].cursorlineopt = "line"
     vim.wo[results][0].winhighlight = "CursorLine:PmenuSel"
     if query and query ~= "" then
@@ -126,10 +122,21 @@ function M.open(actions, kind, options, buffers)
         right_gravity = false,
     })
 
+    local flag
+    local function show_mode()
+        flag = api.nvim_buf_set_extmark(input, ns, 0, 0, {
+            id = flag,
+            virt_text = { { flags[mode], "Comment" } },
+            virt_text_pos = "right_align",
+            right_gravity = false,
+        })
+    end
+    show_mode()
+
     actions.cycle = function()
         mode = next_mode[mode]
         last_mode[kind] = mode
-        api.nvim_win_set_config(prompt, { title = title() })
+        show_mode()
         actions.change()
     end
     vim.cmd.startinsert({ bang = true })
@@ -149,8 +156,7 @@ function M.open(actions, kind, options, buffers)
             return text, mode
         end,
         count = function(n)
-            count = n
-            api.nvim_win_set_config(prompt, { title = title() })
+            api.nvim_win_set_config(prompt, { title = n > 0 and " " .. n .. " marked " or "", title_pos = "right" })
         end,
         mark = function(row, marked)
             api.nvim_buf_set_text(list, row - 1, 0, row - 1, 1, { marked and "+" or " " })
