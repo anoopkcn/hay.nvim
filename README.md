@@ -2,6 +2,8 @@
 
 Find files and search their contents in Neovim with [Hay](https://github.com/anoopkcn/hay). The picker shows a prompt at the top of the editor and a list of matches below it.
 
+The border above the prompt shows the number of matches. A plus sign, as in `32+ matches`, means the list is full or the search is still running, so there may be more.
+
 ## Setup
 
 Install [Hay 0.16.0](https://github.com/anoopkcn/hay/releases/tag/v0.16.0) or later. The plugin needs its `--glob` option. With an older version, the picker closes and asks you to update. Run `hay --version` to check which version is on your `PATH`.

@@ -25,6 +25,7 @@ function M.open(options)
     local picker, page, session
     local marks, marked = {}, {}
     local queue, recent = {}, {}
+    local limit = options.limit or 32
 
     local function close(keep_insert)
         if not picker then return end
@@ -48,7 +49,7 @@ function M.open(options)
             selected[i] = marked[key(item)]
         end
         local message = page.error or (page.text == "" and "Type to grep") or (not page.done and "Searching…")
-        picker.render(page.rows, selected, page.spans, message)
+        picker.render(page.rows, selected, page.spans, message, not page.done or #page.rows == limit)
         picker.select(page.row)
     end
 
@@ -176,7 +177,7 @@ function M.open(options)
         error = fail,
         close = close,
         restart = refresh,
-        limit = options.limit or 32,
+        limit = limit,
     })
     if not session then return fail(err) end
     refresh_active = refresh

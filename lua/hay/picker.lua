@@ -133,6 +133,14 @@ function M.open(actions, kind, options, buffers)
     end
     show_mode()
 
+    local matches, marks = nil, 0
+    local function show_counts()
+        local parts = { matches }
+        if marks > 0 then parts[#parts + 1] = marks .. " marked" end
+        local title = #parts > 0 and " " .. table.concat(parts, ", ") .. " " or ""
+        api.nvim_win_set_config(prompt, { title = title, title_pos = "right" })
+    end
+
     actions.cycle = function()
         mode = next_mode[mode]
         last_mode[kind] = mode
@@ -156,12 +164,18 @@ function M.open(actions, kind, options, buffers)
             return text, mode
         end,
         count = function(n)
-            api.nvim_win_set_config(prompt, { title = n > 0 and " " .. n .. " marked " or "", title_pos = "right" })
+            marks = n
+            show_counts()
         end,
         mark = function(row, marked)
             api.nvim_buf_set_text(list, row - 1, 0, row - 1, 1, { marked and "+" or " " })
         end,
-        render = function(paths, marked, spans, message)
+        render = function(paths, marked, spans, message, more)
+            matches = nil
+            if #paths > 0 then
+                matches = #paths .. (more and "+ matches" or #paths == 1 and " match" or " matches")
+            end
+            show_counts()
             local lines = {}
             for i, path in ipairs(paths) do
                 lines[i] = (marked[spans and i or path] and "+ " or "  ") .. path

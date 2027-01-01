@@ -20,6 +20,7 @@ local function files(options)
     local picker, session, current
     local pending = {}
     local marks, marked = {}, {}
+    local limit = 128
 
     local function close(keep_insert)
         if not picker then return end
@@ -36,7 +37,7 @@ local function files(options)
     local function preview(page, paths)
         if page ~= current or page.paths or #page.moves > 0 then return end
         if #paths > 0 then page.paths = paths end
-        picker.render(paths, marked, nil, "Refreshing…")
+        picker.render(paths, marked, nil, "Refreshing…", #paths == limit)
         picker.select(1)
     end
 
@@ -122,7 +123,7 @@ local function files(options)
             session.search(pending[1])
             return
         end
-        picker.render(paths, marked, nil, message)
+        picker.render(paths, marked, nil, message, #paths == limit)
         picker.select(page.row)
         if page.action then open_selected(page.action) end
     end
@@ -140,6 +141,7 @@ local function files(options)
                 change()
             end
         end,
+        limit = limit,
     })
     if not session then return fail(err) end
     picker = require("hay.picker").open({
